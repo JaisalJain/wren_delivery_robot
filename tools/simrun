@@ -1,0 +1,92 @@
+#!/bin/bash
+# Runs one ROS 2 / Gazebo test in its own bubble and always cleans up after it.
+#
+#   tools/simrun [--full] [--quiet] [--time SECONDS] NAME -- COMMAND...
+#
+#   NAME     a short label for the log and the bubble. Every run gets its own ROS domain, Gazebo
+#            partition, web port and data folder, so tests can run side by side.
+#   --full   a full-quality world with the artwork. Only one of these runs at a time; others wait.
+#   --quiet  for final measurements: waits until no other simulation or render is running, and keeps
+#            new ones waiting, so a busy machine cannot spoil the numbers.
+#   --time   stop after this many seconds (default 600).
+#
+# Example:  tools/simrun nav -- ros2 launch hotel_bringup sim.launch.py world:=plain gui:=false
+#
+# It sources ROS and this workspace, writes logs/NAME.log, and stops every process it started.
+# To look into a run from another terminal, export the ROS_DOMAIN_ID and GZ_PARTITION it prints.
+full=0; quiet=0; limit=600
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --full) full=1; shift ;;
+    --quiet) quiet=1; shift ;;
+    --time) limit="$2"; shift 2 ;;
+    -h|--help) sed -n '2,20p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    *) break ;;
+  esac
+done
+name="$1"; sep="$2"; shift 2 2>/dev/null
+if [ -z "$name" ] || [ "$sep" != "--" ] || [ $# -eq 0 ] || [[ "$name" =~ [^A-Za-z0-9_-] ]]; then
+  echo "usage: tools/simrun [--full] [--quiet] [--time SECONDS] NAME -- COMMAND...   (NAME: letters, digits, - and _)" >&2; exit 2
+fi
+[ -z "$HOTEL_SIMRUN" ] || { echo "simrun: already inside a run; start the command directly" >&2; exit 2; }
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+mkdir -p "$root/logs" "$root/generated"
+
+in_partition() { grep -lsz "^GZ_PARTITION=$1\$" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3; }
+
+# If an earlier run was killed outright, its simulation may still be going. Its owner's number is in its name.
+for part in $(cat /proc/[0-9]*/environ 2>/dev/null | tr '\0' '\n' | grep -aoE '^GZ_PARTITION=hotel_[A-Za-z0-9_-]+_[0-9]+$' | cut -d= -f2 | sort -u); do
+  owner="${part##*_}"
+  if ! grep -qs simrun "/proc/$owner/cmdline"; then
+    echo "simrun: stopping what is left of $part"
+    kill $(in_partition "$part") 2>/dev/null; sleep 2; kill -KILL $(in_partition "$part") 2>/dev/null
+  fi
+done
+
+# Taken first, so a waiting full-quality run does not hold up a quiet one.
+if [ "$full" = 1 ]; then
+  exec 9>"$root/generated/.full_sim.lock"
+  flock -n 9 || { echo "simrun $name: waiting for the other full-quality run to finish"; until flock -n 9; do sleep 1; done; }
+fi
+
+# Everyone shares the machine; a quiet run has it alone. The queue lock stops newcomers overtaking a waiting quiet run.
+exec 7>"$root/generated/.queue.lock" 8>"$root/generated/.machine.lock"
+flock -n 7 || { echo "simrun $name: waiting for its turn"; until flock -n 7; do sleep 1; done; }
+if [ "$quiet" = 1 ]; then flock -n 8 || { echo "simrun $name: waiting for the machine to be quiet"; until flock -n 8; do sleep 1; done; }; else until flock -n -s 8; do sleep 1; done; fi
+flock -u 7; exec 7>&-
+
+# One slot per run, held until this script ends. It picks the ROS domain (40 to 69), web port and data folder.
+slot=
+for i in $(seq 0 29); do
+  exec {fd}>"$root/generated/.slot_$i"
+  if flock -n "$fd"; then slot=$i; break; fi
+  exec {fd}>&-
+done
+[ -n "$slot" ] || { echo "simrun: 30 runs are already going" >&2; exit 3; }
+
+if [ -z "$ROS_DISTRO" ] && [ -f /opt/ros/jazzy/setup.bash ]; then source /opt/ros/jazzy/setup.bash; fi
+[ -f "$root/install/setup.bash" ] && source "$root/install/setup.bash"
+domain=$((40 + slot)); partition="hotel_${name}_$$"; log="$root/logs/$name.log"
+data="$root/generated/runs/${name}_$$"; mkdir -p "$data"
+[ -f "$log" ] && mv -f "$log" "$root/logs/$name.previous.log"
+# Given only to the command, not to this script, so clean-up can recognise what belongs to the run.
+bubble=(HOTEL_SIMRUN="$name" ROS_DOMAIN_ID="$domain" GZ_PARTITION="$partition" ROS_LOG_DIR="$root/logs/ros"
+        HOTEL_WEB_PORT=$((8100 + slot)) HOTEL_DATA_DIR="$data")
+
+echo "simrun $name: ROS_DOMAIN_ID=$domain GZ_PARTITION=$partition web port $((8100 + slot)), limit ${limit}s, log logs/$name.log"
+# A new session, so the whole family of processes can be stopped together. Locks are not passed on.
+setsid env "${bubble[@]}" timeout --kill-after=10 "$limit" "$@" {fd}>&- 8>&- 9>&- > >(exec {fd}>&- 8>&- 9>&-; tee "$log") 2>&1 &
+pid=$!
+stop() {
+  # Gazebo starts helper processes that can outlive their launcher, so find them by partition too.
+  for sig in INT TERM KILL; do
+    left=$(ps -o pid= -s "$pid" 2>/dev/null; in_partition "$partition")
+    [ -z "$(echo $left)" ] && return
+    kill -"$sig" $left 2>/dev/null; sleep 2
+  done
+}
+trap 'stop; exit 130' INT TERM HUP
+wait "$pid"; code=$?
+stop
+[ "$code" = 124 ] && echo "simrun $name: reached the ${limit}s limit"
+exit "$code"

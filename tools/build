@@ -1,0 +1,15 @@
+#!/bin/bash
+# Builds the ROS packages. Only one build runs at a time, so builds never trample each other.
+#   tools/build                  everything, including the web pages
+#   tools/build hotel_navigation hotel_perception     only these, and what they depend on
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; cd "$root" || exit 1
+mkdir -p generated
+exec 9>generated/.build.lock; flock 9
+if [ -z "$HOTEL_SIMRUN" ]; then   # wait while a quiet run has the machine
+  exec 7>generated/.queue.lock 8>generated/.machine.lock
+  until flock -n 7; do sleep 1; done; until flock -n -s 8; do sleep 1; done; exec 7>&-
+fi
+if [ -z "$ROS_DISTRO" ] && [ -f /opt/ros/jazzy/setup.bash ]; then source /opt/ros/jazzy/setup.bash; fi
+# The web pages are not kept in git, so they are built here too.
+if [ $# -eq 0 ] && [ -f web/package.json ]; then (cd web && { [ -d node_modules ] || npm ci; } && npm run build) 8>&- 9>&- || exit 1; fi
+colcon build --base-paths src --symlink-install --event-handlers console_direct- ${1:+--packages-up-to "$@"} 8>&- 9>&-

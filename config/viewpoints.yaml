@@ -1,0 +1,16 @@
+# Fixed cameras for judging how the hotel looks. Blender renders and Gazebo screenshots use the same ones,
+# so they can be compared side by side. eye and target are [x, y, z] in layout coordinates.
+lens_hfov: 65
+views:
+  V01_lobby:          {eye: [6.6, -3.0, 1.55],  target: [0.8, 0.9, 1.15]}
+  V02_dock:           {eye: [4.2, 0.6, 1.45],   target: [0.4, -1.8, 0.7]}
+  V03_corridor:       {eye: [6.2, 0.0, 1.55],   target: [22.0, 0.0, 1.35]}
+  V04_door_101:       {eye: [10.4, -0.8, 1.35], target: [8.9, 1.4, 1.05]}
+  V05_tag_panel:      {eye: [9.6, 0.1, 0.60],   target: [9.6, 1.2, 0.45]}
+  V06_cabinet:        {eye: [11.6, 0.6, 1.45],  target: [14.0, -1.0, 0.85]}
+  V07_corner:         {eye: [18.3, 0.6, 1.55],  target: [22.6, 0.9, 1.2]}
+  V08_wing:           {eye: [21.8, -0.6, 1.55], target: [21.8, 10.8, 1.3]}
+  V09_alcove:         {eye: [22.5, 7.4, 1.5],   target: [19.9, 9.5, 0.95]}
+  V10_room_107:       {eye: [21.2, 2.2, 1.5],   target: [27.0, 3.2, 0.95]}
+  V11_robot_eye:      {eye: [8.0, 0.0, 0.45],   target: [16.0, 0.0, 0.45]}
+  V12_robot_portrait: {eye: [15.2, 0.75, 0.8],  target: [17.0, -0.1, 0.38]}   # robot parked at room 104

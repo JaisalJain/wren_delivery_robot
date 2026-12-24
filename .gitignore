@@ -1,0 +1,25 @@
+# Build output
+build/
+install/
+log/
+logs/
+generated/
+web/dist/
+
+# Dependencies and caches
+node_modules/
+.venv/
+__pycache__/
+*.pyc
+blender/cache/
+assets/downloads/
+*.blend1
+*.blend2
+
+# Local data and secrets
+*.db
+*.db-*
+*.mcap
+*.db3
+.env
+config/*.local.yaml

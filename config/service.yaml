@@ -1,0 +1,24 @@
+# Names, menu and service rules. Nothing here is geometry; that lives in hotel_layout.yaml.
+hotel_name: The Solenne
+robot_name: Wren
+currency: none            # everything on the menu is complimentary
+
+rules:
+  pickup_timeout_s: 120   # nobody collects: the robot takes the items back to the dock
+  rooms_per_trip: 1
+  open_orders_per_room: 1
+  max_items_per_order: 6
+  verify_attempts: 3      # tries at reading the right tag before giving up
+  retries_on_blocked_path: 3
+  blocked_path_wait_s: 15   # between tries
+
+menu:
+  - {id: water_still,     name: Still water,       detail: 500 ml glass bottle, max: 4}
+  - {id: water_sparkling, name: Sparkling water,   detail: 500 ml glass bottle, max: 4}
+  - {id: towel_bath,      name: Bath towel,        detail: Egyptian cotton,     max: 2}
+  - {id: towel_hand,      name: Hand towel,        detail: Egyptian cotton,     max: 2}
+  - {id: kit_dental,      name: Dental kit,        detail: Brush and paste,     max: 2}
+  - {id: kit_shaving,     name: Shaving kit,       detail: Razor and balm,      max: 2}
+  - {id: soap_shampoo,    name: Shampoo and soap,  detail: Set of three,        max: 2}
+  - {id: slippers,        name: Slippers,          detail: One pair,            max: 2}
+  - {id: tea_box,         name: Tea selection,     detail: Six sachets,         max: 1}

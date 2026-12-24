@@ -1,0 +1,87 @@
+# The single source of truth for every dimension in this project.
+# Units: metres, degrees for angles. x points east, y points north, z points up.
+# Origin: middle of the lobby's west wall, at floor level. The corridor's centreline is y = 0.
+# Gazebo's world frame and the ROS `map` frame both use this origin.
+#
+# Change a number here, then run:  python3 tools/layout.py check
+# Never type one of these numbers anywhere else. Read them through tools/layout.py.
+
+building:
+  ceiling_height: 2.8
+  wall_thickness: 0.2
+  lobby:    {x: [0.0, 7.0],   y: [-3.5, 3.5]}
+  corridor: {x: [7.0, 23.0],  y: [-1.2, 1.2]}
+  wing:     {x: [20.6, 23.0], y: [1.2, 11.0]}
+  alcove:   {x: [19.6, 20.6], y: [8.2, 10.6]}   # window seat on the wing's west side
+
+doors:
+  recess_width: 1.3
+  recess_depth: 0.35
+  leaf_width: 0.95
+  leaf_height: 2.2
+
+# wall: which side the door is on. center: x for north and south walls, y for the east wall.
+rooms:
+  - {number: 101, wall: north, center: 8.6,  tag_id: 101, open: true, interior: {x: [7.2, 11.4],  y: [1.75, 6.9]}}
+  - {number: 102, wall: south, center: 11.2, tag_id: 102, open: false}
+  - {number: 103, wall: north, center: 14.8, tag_id: 103, open: false}
+  - {number: 104, wall: south, center: 16.0, tag_id: 104, open: false}
+  - {number: 105, wall: north, center: 17.2, tag_id: 105, open: false}
+  - {number: 106, wall: south, center: 19.4, tag_id: 106, open: false}
+  - {number: 107, wall: east,  center: 2.6,  tag_id: 107, open: true, interior: {x: [23.55, 29.8], y: [1.4, 5.9]}}
+  - {number: 108, wall: east,  center: 8.6,  tag_id: 108, open: false}
+
+service_doors:
+  - {name: linen_store, wall: south, center: 8.0}
+
+tags:
+  family: tag36h11
+  size: 0.12              # outer edge of the black square, which is the size apriltag_ros expects
+  panel_width: 0.28       # framed panel that holds the tag and its white margin
+  panel_height: 0.28
+  panel_depth: 0.02       # the tag's face stands this far in front of the wall
+  offset_from_door: 1.0   # panel centre, measured from the door centre towards +x or +y
+  height: 0.45            # tag centre above the floor, equal to the camera height
+
+# Solid things the robot or LiDAR can meet. Anything new that is solid goes here first.
+furniture:
+  - {name: cabinet_north, x: [10.1, 11.3],  y: [0.82, 1.2],   height: 0.85}
+  - {name: cabinet_south, x: [13.2, 14.4],  y: [-1.2, -0.82], height: 0.85}
+  - {name: cabinet_wing,  x: [22.62, 23.0], y: [5.2, 6.4],    height: 0.85}
+  - {name: staff_counter, x: [1.6, 4.6],    y: [-3.5, -3.0],  height: 1.05}
+  - {name: lobby_sofa,    x: [3.6, 5.8],    y: [1.9, 2.8],    height: 0.42}   # seat: below the LiDAR
+  - {name: lobby_sofa_back, x: [3.6, 5.8],  y: [2.55, 2.8],   height: 0.80}   # backrest: the LiDAR sees this
+  - {name: alcove_bench,  x: [19.6, 20.1],  y: [8.4, 10.4],   height: 0.45}   # below the LiDAR
+  - {name: lobby_table,   x: [4.2, 5.2],    y: [1.0, 1.5],    height: 0.40}   # low table, below the LiDAR
+  - {name: lobby_branches, x: [0.4, 0.9],   y: [2.7, 3.2],    height: 1.90}   # tall vase of branches
+  # Seen through the open doors of rooms 101 and 107, so the LiDAR maps them too.
+  - {name: door_leaf_101, x: [9.075, 9.135], y: [1.75, 2.70], height: 2.2}    # standing open, 90 degrees
+  - {name: bed_101,       x: [8.2, 10.1],   y: [4.75, 6.8],   height: 0.56}
+  - {name: headboard_101, x: [8.0, 10.3],   y: [6.8, 6.9],    height: 1.15}
+  - {name: nightstand_101, x: [7.55, 8.05], y: [6.3, 6.75],   height: 0.55}
+  - {name: chair_101,     x: [10.45, 11.2], y: [2.7, 3.45],   height: 0.80}
+  - {name: door_leaf_107, x: [23.55, 24.50], y: [3.075, 3.135], height: 2.2}
+  - {name: bed_107,       x: [27.65, 29.7], y: [2.7, 4.6],    height: 0.56}
+  - {name: headboard_107, x: [29.7, 29.8],  y: [2.5, 4.8],    height: 1.15}
+  - {name: nightstand_107, x: [29.2, 29.65], y: [1.95, 2.45], height: 0.55}
+  - {name: chair_107,     x: [24.7, 25.45], y: [4.95, 5.7],   height: 0.80}
+
+dock:
+  tag_id: 0
+  back_panel: {x: [0.0, 0.1], y: [-1.55, -0.85], height: 0.75}   # tag sits on its east face
+  docked_pose:  {x: 0.90, y: -1.2, yaw: 180}   # robot base centre, nose towards the wall
+  staging_distance: 0.7                        # the robot lines up this far in front of the docked pose
+
+robot:
+  length: 0.534
+  width: 0.414
+  body_height: 0.576
+  total_height: 0.63
+  lidar_height: 0.60
+  lidar_range: 12.0
+  camera_forward: 0.25    # lens, ahead of the base centre
+  camera_height: 0.45
+  camera_hfov: 69
+  camera_resolution: [1280, 720]
+  camera_to_tag: 0.85     # distance from lens to wall when the robot stops at a door
+  max_speed: 0.6
