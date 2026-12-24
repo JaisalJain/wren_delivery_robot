@@ -97,7 +97,7 @@ robot:
   total_height: 0.63
   lidar_height: 0.60
   lidar_range: 12.0
-  camera_forward: 0.25    # lens, ahead of the base centre
+  camera_forward: 0.185   # lens, ahead of the base centre; just behind the body's raked front at this height
   camera_height: 0.45
   camera_hfov: 69
   camera_resolution: [1280, 720]
