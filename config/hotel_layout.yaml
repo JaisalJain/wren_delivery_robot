@@ -72,7 +72,7 @@ furniture:
   - {name: pillows_101,   x: [8.3, 10.0],   y: [6.35, 6.8],   height: 0.80}
   - {name: headboard_101, x: [8.0, 10.3],   y: [6.8, 6.9],    height: 1.15}
   - {name: nightstand_101, x: [7.55, 8.05], y: [6.3, 6.75],   height: 0.65}   # its lamp and iPad stand above the LiDAR
-  - {name: chair_101,     x: [10.45, 11.2], y: [2.7, 3.45],   height: 0.80}
+  - {name: chair_101,     x: [10.31, 11.34], y: [2.56, 3.59], height: 0.80}   # room for a chair turned by 30 degrees
   - {name: curtain_101_south, x: [7.2, 7.4], y: [3.7, 4.05],  height: 2.7}    # window in the west wall
   - {name: curtain_101_north, x: [7.2, 7.4], y: [5.8, 6.15],  height: 2.7}
   - {name: door_leaf_107, x: [23.55, 24.50], y: [3.075, 3.135], height: 2.2}
@@ -80,7 +80,7 @@ furniture:
   - {name: pillows_107,   x: [29.25, 29.7], y: [2.8, 4.5],    height: 0.80}
   - {name: headboard_107, x: [29.7, 29.8],  y: [2.5, 4.8],    height: 1.15}
   - {name: nightstand_107, x: [29.2, 29.65], y: [1.95, 2.45], height: 0.65}
-  - {name: chair_107,     x: [24.7, 25.45], y: [4.95, 5.7],   height: 0.80}
+  - {name: chair_107,     x: [24.56, 25.59], y: [4.81, 5.84], height: 0.80}   # room for a chair turned by 30 degrees
   - {name: curtain_107_west, x: [25.6, 25.95], y: [1.4, 1.6], height: 2.7}    # window in the south wall
   - {name: curtain_107_east, x: [27.9, 28.25], y: [1.4, 1.6], height: 2.7}
 
