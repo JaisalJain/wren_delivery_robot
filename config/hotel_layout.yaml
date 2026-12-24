@@ -53,12 +53,13 @@ furniture:
   - {name: lobby_sofa_back, x: [3.6, 5.8],  y: [2.55, 2.8],   height: 0.80}   # backrest: the LiDAR sees this
   - {name: alcove_bench,  x: [19.6, 20.1],  y: [8.4, 10.4],   height: 0.45}   # below the LiDAR
   - {name: lobby_table,   x: [4.2, 5.2],    y: [1.0, 1.5],    height: 0.40}   # low table, below the LiDAR
-  - {name: lobby_branches, x: [0.4, 0.9],   y: [2.7, 3.2],    height: 1.90}   # tall vase of branches
+  - {name: lobby_branches, x: [0.4, 0.9],   y: [2.7, 3.2],    height: 1.90}   # square plinth up to 0.70, vase of branches on top
   - {name: armchair_west, x: [3.0, 3.75],   y: [0.85, 1.6],   height: 0.42}   # seat, facing the low table
   - {name: armchair_west_back, x: [3.0, 3.18], y: [0.85, 1.6], height: 0.75}
   - {name: armchair_east, x: [5.65, 6.4],   y: [0.85, 1.6],   height: 0.42}
   - {name: armchair_east_back, x: [6.22, 6.4], y: [0.85, 1.6], height: 0.75}
-  - {name: lobby_floor_lamp, x: [6.05, 6.35], y: [2.35, 2.65], height: 1.60}
+  - {name: lobby_floor_lamp, x: [6.05, 6.35], y: [2.35, 2.65], height: 0.05}      # its foot
+  - {name: lobby_floor_lamp_pole, x: [6.18, 6.22], y: [2.48, 2.52], height: 1.60}  # all that the LiDAR meets
   # Full-height curtains and leaning cushions reach the LiDAR's height, so they count as solid.
   - {name: alcove_curtain_south, x: [19.6, 19.8], y: [8.2, 8.4],   height: 2.7}
   - {name: alcove_curtain_north, x: [19.6, 19.8], y: [10.4, 10.6], height: 2.7}
