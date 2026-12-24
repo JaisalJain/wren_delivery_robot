@@ -1,0 +1,21 @@
+# Joins the wheels' speed with the gyro's turning rate. The only publisher of odom -> base_footprint.
+# Wheels measure distance well but turning badly; the gyro is the other way round, so each gives what it is good at.
+ekf:
+  ros__parameters:
+    frequency: 50.0
+    sensor_timeout: 0.1
+    two_d_mode: true
+    publish_tf: true
+    publish_acceleration: false
+    map_frame: map
+    odom_frame: odom
+    base_link_frame: base_footprint
+    world_frame: odom
+
+    #               x      y      z      roll   pitch  yaw    vx     vy     vz     vroll  vpitch vyaw   ax     ay     az
+    odom0: /wheel/odom
+    odom0_config: [false, false, false, false, false, false, true,  true,  false, false, false, false, false, false, false]
+    odom0_queue_size: 10
+    imu0: /imu/steady       # /imu/data without the gyro's bias
+    imu0_config:  [false, false, false, false, false, false, false, false, false, false, false, true,  false, false, false]
+    imu0_queue_size: 20

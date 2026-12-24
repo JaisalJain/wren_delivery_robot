@@ -1,0 +1,171 @@
+#!/usr/bin/env python3
+"""Maps a world: starts the simulation, drives a fixed route with SLAM Toolbox running, saves the map and checks it.
+
+    tools/simrun --time 1500 map -- ros2 run hotel_navigation make_map plain
+    tools/simrun --full --time 1500 map -- ros2 run hotel_navigation make_map hotel
+
+The route comes from the floor plan and is steered by SLAM Toolbox's own position, as on a real robot. The result goes
+to src/hotel_navigation/maps, or to --out. Exit code 0 means that no wall in the map is more than 5 cm from the plan.
+"""
+import argparse
+import json
+import math
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Twist
+from hotel_layout import ROOT, config, layout
+from hotel_navigation import map_check
+from nav_msgs.msg import OccupancyGrid
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.node import Node
+from rclpy.parameter import Parameter
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.time import Time
+from tf2_ros import Buffer, TransformListener
+
+LIMIT = 0.05
+
+
+def route():
+    """Points to drive through: round the lobby, along the corridor and the wing, and back the same way."""
+    b, dock = config()["building"], layout()["dock"]["staging"]
+    lobby, wing = b["lobby"], b["wing"]
+    middle = sum(b["corridor"]["y"]) / 2
+    x_wing, y_end = sum(wing["x"]) / 2, wing["y"][1] - 0.9
+    west, east, south = dock["x"] + 0.1, lobby["x"][1] - 0.7, lobby["y"][0] + 1.5
+    round_lobby = [(west, middle), (west, lobby["y"][1] - 1.2), (west, middle), (west + 1.0, south), (east, south), (east, middle)]
+    out = [(x_wing - 1.0, middle), (x_wing, middle + 1.0), (x_wing, y_end)]
+    return round_lobby + out + [(x_wing, middle + 1.0), (x_wing - 1.0, middle), (east, middle), (west, middle)]
+
+
+class Mapper(Node):
+    def __init__(self):
+        super().__init__("make_map", parameter_overrides=[Parameter("use_sim_time", value=True)])
+        self.tf, self.grids, self.trail = Buffer(node=self), [], []
+        self.listener = TransformListener(self.tf, self)
+        self.wheels = self.create_publisher(Twist, "/cmd_vel_nav", 1)
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(OccupancyGrid, "/map", self.grids.append, latched)
+
+    @property
+    def now(self):
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def pose(self):
+        t = self.tf.lookup_transform("map", "base_footprint", Time()).transform
+        return t.translation.x, t.translation.y, 2 * math.atan2(t.rotation.z, t.rotation.w)
+
+    def send(self, forward, turn):
+        m = Twist()
+        m.linear.x, m.angular.z = float(forward), float(turn)
+        self.wheels.publish(m)
+
+    def pause(self, seconds):
+        end = self.now + seconds
+        while self.now < end:
+            time.sleep(0.01)
+
+    def wait(self, ready, what, within=120):
+        end = time.monotonic() + within
+        while not ready():
+            if time.monotonic() > end:
+                raise RuntimeError(f"waited {within} s for {what}")
+            time.sleep(0.1)
+
+    def steer(self, step):
+        while True:
+            x, y, yaw = self.pose()
+            if not self.trail or math.dist(self.trail[-1], (x, y)) > 0.05:
+                self.trail.append((x, y))
+            order = step(x, y, yaw)
+            if order is None:
+                break
+            self.send(*order)
+            time.sleep(0.02)
+        self.send(0, 0)
+        self.pause(0.8)
+
+    def back_out(self, distance):
+        x0, y0, _ = self.pose()
+        self.steer(lambda x, y, yaw: None if math.dist((x, y), (x0, y0)) >= distance else (-0.12, 0))
+
+    def drive_to(self, gx, gy, speed):
+        x0, y0, _ = self.pose()
+        way = math.atan2(gy - y0, gx - x0)
+        off = lambda yaw: math.remainder(way - yaw, math.tau)
+        self.steer(lambda x, y, yaw: None if abs(off(yaw)) < 0.02 else (0, math.copysign(min(0.4, 0.06 + 1.2 * abs(off(yaw))), off(yaw))))
+
+        def step(x, y, yaw):
+            left = (gx - x) * math.cos(way) + (gy - y) * math.sin(way)
+            aside = -(x - x0) * math.sin(way) + (y - y0) * math.cos(way)
+            return None if left < 0.03 else (min(speed, 0.05 + 0.7 * left), float(np.clip(1.5 * off(yaw) - aside, -0.3, 0.3)))
+        self.steer(step)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("world", choices=["plain", "hotel"])
+    ap.add_argument("--out", type=Path, default=ROOT / "src" / "hotel_navigation" / "maps", help="folder for the map")
+    ap.add_argument("--proof", type=Path, help="folder for the overlay and the numbers (default: with the map)")
+    ap.add_argument("--speed", type=float, default=0.35, help="m/s")
+    ap.add_argument("--record", type=Path, help="also record a bag, to try other settings on the same drive")
+    args = ap.parse_args()
+    proof = args.proof or args.out
+    for folder in (args.out, proof):
+        folder.mkdir(parents=True, exist_ok=True)
+
+    programs = [subprocess.Popen(["ros2", "launch", "hotel_bringup", "sim.launch.py", f"world:={args.world}", "gui:=false", "mode:=mapping"])]
+    if args.record:
+        programs.append(subprocess.Popen(["ros2", "bag", "record", "-o", str(args.record), "/clock", "/scan", "/tf", "/tf_static", "/ground_truth/pose"]))
+    rclpy.init()
+    me = Mapper()
+    executor = SingleThreadedExecutor()
+    executor.add_node(me)
+    threading.Thread(target=executor.spin, daemon=True).start()
+    try:
+        me.wait(lambda: me.grids and me.tf.can_transform("map", "base_footprint", Time()), "SLAM Toolbox's first map")
+        began, wall = me.now, time.monotonic()
+        me.pause(3.0)
+        me.back_out(config()["dock"]["staging_distance"] + 0.1)
+        for x, y in route():
+            print(f"{me.now - began:5.0f} s  driving to ({x:.1f}, {y:.1f})", flush=True)
+            me.drive_to(x, y, args.speed)
+        took = me.now - began
+        print(f"route driven in {took:.0f} s, {took / (time.monotonic() - wall):.2f} times real time", flush=True)
+        me.pause(8.0)               # the last scans are worked in
+        seen = len(me.grids)
+        me.wait(lambda: len(me.grids) >= seen + 2, "the finished map", 180)
+        grid = me.grids[-1]
+    finally:
+        for p in reversed(programs):
+            p.send_signal(signal.SIGINT)
+        for p in programs:
+            try:
+                p.wait(20)
+            except subprocess.TimeoutExpired:
+                p.terminate()
+
+    cells = np.array(grid.data, np.int16).reshape(grid.info.height, grid.info.width)
+    cell, corner = grid.info.resolution, grid.info.origin.position
+    raw = map_check.compare(cells, cell, (corner.x, corner.y, 0.0))
+    # SLAM Toolbox publishes the centre of the first cell as if it were its corner
+    origin = (corner.x - cell / 2, corner.y - cell / 2, 0.0)
+    map_check.write_map(args.out / args.world, cells, cell, origin)
+    numbers = map_check.compare(cells, cell, origin)
+    map_check.draw(cells, cell, origin, proof / f"map_{args.world}.png", numbers, np.array(me.trail))
+    (proof / f"map_{args.world}.json").write_text(json.dumps({"map": numbers, "as published by SLAM Toolbox": raw, "drive_s": took}, indent=1))
+    print("as published:", json.dumps(raw))
+    print("saved map:   ", json.dumps(numbers))
+    sys.stdout.flush()
+    return 0 if numbers["worst"] <= LIMIT else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

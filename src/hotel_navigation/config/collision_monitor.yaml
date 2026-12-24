@@ -1,0 +1,35 @@
+# The last word on every speed command. The zones around the body come from the floor plan's robot, in base.launch.py.
+collision_monitor:
+  ros__parameters:
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+    cmd_vel_in_topic: cmd_vel_smoothed
+    cmd_vel_out_topic: cmd_vel
+    state_topic: collision_monitor_state
+    transform_tolerance: 0.2
+    base_shift_correction: true       # the body has moved since the LiDAR looked
+    stop_pub_timeout: 1.0
+    observation_sources: [scan, points, furniture]
+    # No LiDAR, no driving. The limit is 0.5 s; the message and the command after it take their own few hundredths.
+    scan:
+      type: scan
+      topic: /scan
+      source_timeout: 0.45
+      enabled: true
+    # What stands on the floor below the LiDAR. The floor itself lies within 11 mm of zero.
+    points:
+      type: pointcloud
+      topic: /camera/points
+      min_height: 0.05
+      max_height: 0.62
+      source_timeout: 1.0
+      enabled: true
+    # Tables and seats too low for the LiDAR, from the floor plan. The depth camera sees them only when they are in front;
+    # reversing or turning, the robot would not notice them. A timeout of 0 means that it may be missing.
+    furniture:
+      type: pointcloud
+      topic: /keepout_points
+      min_height: 0.05
+      max_height: 0.62
+      source_timeout: 0.0
+      enabled: true

@@ -1,0 +1,39 @@
+# SLAM Toolbox, used only while mapping. Slow and exact rather than quick: a map is made once.
+slam_toolbox:
+  ros__parameters:
+    use_lifecycle_manager: false
+    mode: mapping
+    solver_plugin: solver_plugins::CeresSolver
+    odom_frame: odom
+    map_frame: map
+    base_frame: base_footprint
+    scan_topic: /scan
+    map_update_interval: 5.0
+    transform_publish_period: 0.02
+    transform_timeout: 0.2
+    tf_buffer_duration: 30.0
+    stack_size_to_use: 40000000
+    enable_interactive_mode: false
+
+    # The picture. A cell needs six readings, 30 % of them hits, to become a wall: that leaves out the odd reading
+    # that falls between a door frame and what lies far behind it.
+    resolution: 0.02
+    max_laser_range: 11.5
+    min_pass_through: 6
+    occupancy_threshold: 0.3
+    minimum_time_interval: 0.2
+    minimum_travel_distance: 0.2
+    minimum_travel_heading: 0.2
+
+    # Matching. With Nav2's usual values the map came out as long as the wheels said, 0.5 % too long: 10 cm at the far
+    # end. So walls count for more than wheels here, they are blurred by 2 cm rather than 10, and each scan is compared
+    # with the last 100 instead of 10.
+    correlation_search_space_dimension: 0.3
+    correlation_search_space_resolution: 0.005
+    correlation_search_space_smear_deviation: 0.02
+    fine_search_angle_offset: 0.00087
+    distance_variance_penalty: 0.1
+    minimum_distance_penalty: 0.9
+    angle_variance_penalty: 0.3
+    scan_buffer_size: 100
+    scan_buffer_maximum_scan_distance: 25.0

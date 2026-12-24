@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Tells everybody where the robot must never go: furniture that the LiDAR looks over, and doorways.
+
+The areas come from the floor plan. The costmaps get them once, as a mask for Nav2's keepout filter. The collision monitor
+gets the outlines of the furniture as points, ten times a second, as if a sensor saw them from every side.
+"""
+import numpy as np
+import rclpy
+from hotel_layout import layout
+from nav2_msgs.msg import CostmapFilterInfo
+from nav_msgs.msg import OccupancyGrid
+from rclpy.executors import ExternalShutdownException
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, ReliabilityPolicy, qos_profile_sensor_data
+from sensor_msgs.msg import PointCloud2, PointField
+
+CELL = 0.05
+
+
+def mask():
+    plan = layout()
+    x, y = np.array(plan["outline"]).T
+    x0, y0 = np.floor(x.min()) - 1, np.floor(y.min()) - 1
+    grid = np.zeros((int((np.ceil(y.max()) + 1 - y0) / CELL), int((np.ceil(x.max()) + 1 - x0) / CELL)), np.int8)
+    for k in plan["keepouts"]:
+        a, b = int(np.floor((k["x0"] - x0) / CELL + 1e-6)), int(np.floor((k["x1"] - x0) / CELL - 1e-6))
+        c, d = int(np.floor((k["y0"] - y0) / CELL + 1e-6)), int(np.floor((k["y1"] - y0) / CELL - 1e-6))
+        grid[c:d + 1, a:b + 1] = 100
+    out = OccupancyGrid()
+    out.header.frame_id = "map"
+    out.info.resolution = CELL
+    out.info.height, out.info.width = grid.shape
+    out.info.origin.position.x, out.info.origin.position.y = float(x0), float(y0)
+    out.info.origin.orientation.w = 1.0
+    out.data = grid.ravel().tolist()
+    return out
+
+
+def outlines(spacing=0.03):
+    """Points along the edges of the low furniture."""
+    rows = []
+    for k in layout()["keepouts"]:
+        if k["z1"] <= 0.06:             # doorways are no obstacle, and a lamp's foot is flat; its pole is on the map
+            continue
+        x, y = (np.linspace(k[a], k[b], max(2, int((k[b] - k[a]) / spacing) + 1)) for a, b in (("x0", "x1"), ("y0", "y1")))
+        rows += [(v, e, 0.3) for v in x for e in (k["y0"], k["y1"])] + [(e, v, 0.3) for v in y for e in (k["x0"], k["x1"])]
+    points = np.array(rows, np.float32).reshape(-1, 3)
+    out = PointCloud2(height=1, width=len(points), point_step=12, row_step=12 * len(points), is_dense=True, data=points.tobytes())
+    out.fields = [PointField(name=n, offset=4 * i, datatype=PointField.FLOAT32, count=1) for i, n in enumerate("xyz")]
+    out.header.frame_id = "map"
+    return out
+
+
+def main():
+    rclpy.init()
+    node = Node("keepouts")
+    latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
+    areas = node.create_publisher(OccupancyGrid, "/keepout_mask", latched)
+    about = node.create_publisher(CostmapFilterInfo, "/keepout_info", latched)
+    areas.publish(mask())
+    info = CostmapFilterInfo(type=0, filter_mask_topic="/keepout_mask", base=0.0, multiplier=1.0)
+    info.header.frame_id = "map"
+    about.publish(info)
+    seen, points = node.create_publisher(PointCloud2, "/keepout_points", qos_profile_sensor_data), outlines()
+
+    def again():
+        points.header.stamp = node.get_clock().now().to_msg()
+        seen.publish(points)
+    node.create_timer(0.1, again)
+    try:
+        rclpy.spin(node)
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+
+
+if __name__ == "__main__":
+    main()
