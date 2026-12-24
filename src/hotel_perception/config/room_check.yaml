@@ -1,0 +1,16 @@
+# When does Wren believe it is at a room? See hotel_perception/room_check.py.
+verify_room:
+  ros__parameters:
+    frames_needed: 5        # pictures in a row with the right tag
+    max_distance: 1.5       # m, lens to tag
+    max_view_angle: 0.785   # rad, how far to the side of the panel the lens may be
+    min_margin: 12.0        # contrast between black and white squares, 0 to 255
+    min_size_px: 40.0       # shortest side of the tag in the picture
+    min_border_px: 4.0      # between the tag and the edge of the picture
+    max_fit_px: 2.0         # how far the corners may be from a real square
+    max_age: 0.5            # s, older pictures are not used
+    max_gap: 0.25           # s between two pictures that count as "in a row"
+    max_shift: 0.02         # m, how far the tag may move while it is being confirmed
+    look_time: 5.0          # s before answering "not confirmed"
+    silence: 2.0            # s without pictures before giving up
+    silence_real: 4.0       # the same in real time, for when the simulation's clock stops

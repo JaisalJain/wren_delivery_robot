@@ -1,0 +1,11 @@
+# Tag detector. The tag ids, their sizes and the family come from the floor plan, in perception.launch.py.
+apriltag:
+  ros__parameters:
+    max_hamming: 0                  # a tag with even one damaged square is not read
+    qos_profile: default
+    pose_estimation_method: pnp     # also publishes each tag as a TF frame, tag_105 for example
+    detector:
+      threads: 1                    # keep at one: two wait for each other on a busy computer, and readings come seconds late
+      decimate: 2.0                 # search at half size, four times faster; edges are then refined at full size
+      refine: true
+      sharpening: 0.25

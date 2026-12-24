@@ -1,0 +1,48 @@
+# Nav2's docking server. The dock's position and the offset from its tag come from the floor plan, in perception.launch.py.
+docking_server:
+  ros__parameters:
+    controller_frequency: 50.0
+    initial_perception_timeout: 5.0
+    wait_charge_timeout: 5.0
+    dock_approach_timeout: 40.0
+    undock_linear_tolerance: 0.05
+    undock_angular_tolerance: 0.05
+    max_retries: 3
+    base_frame: base_link
+    fixed_frame: odom
+    dock_backwards: false
+    # Metres and radians added together. Nearer than this, the drive to the staging position is skipped, so it must be
+    # small enough that the robot already faces the tag.
+    dock_prestaging_tolerance: 0.1
+
+    dock_plugins: [wren_dock]
+    wren_dock:
+      plugin: opennav_docking::SimpleChargingDock
+      docking_threshold: 0.02
+      use_battery_status: true
+      charging_threshold: 0.5       # A
+      use_external_detection_pose: true
+      external_detection_timeout: 1.0
+      # Turns the tag's axes (x right, y up, z out of the wall) into the docked robot's (x into the wall, z up).
+      external_detection_rotation_roll: -1.5708
+      external_detection_rotation_pitch: 1.5708
+      external_detection_rotation_yaw: 0.0
+      filter_coef: 0.1
+
+    controller:
+      # Firmer than Nav2's own gains (3 and 2), which left the robot 4 degrees askew after the short run-in of 0.7 m.
+      k_phi: 4.0
+      k_delta: 4.0
+      # 0.15 m/s at first, 0.05 at the dock: speed falls in proportion to the distance once that is below slowdown_radius,
+      # measured to a point 0.25 m beyond the docked position. While the server waits for the battery to say "charging" it
+      # sends no speed at all and the robot rolls on, so at 0.09 m/s it ended up to 26 mm too far, off the contacts.
+      v_linear_min: 0.05
+      v_linear_max: 0.15
+      v_angular_max: 0.6
+      slowdown_radius: 0.75
+      # The collision monitor checks every speed on its way to the wheels, and waits for whoever is in the way. The server's
+      # own check gives up at once instead, also when it has simply not received a costmap yet.
+      use_collision_detection: false
+      transform_tolerance: 0.1
+      projection_time: 5.0
+      simulation_time_step: 0.1

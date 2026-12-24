@@ -14,8 +14,24 @@
   <exec_depend>apriltag_ros</exec_depend>
   <exec_depend>apriltag_msgs</exec_depend>
   <exec_depend>opennav_docking</exec_depend>
-  <exec_depend>nav2_msgs</exec_depend>
+  <exec_depend>nav2_lifecycle_manager</exec_depend>
+  <exec_depend>geometry_msgs</exec_depend>
+  <exec_depend>sensor_msgs</exec_depend>
   <exec_depend>rclpy</exec_depend>
+  <exec_depend>tf2_ros</exec_depend>
+  <exec_depend>python3-numpy</exec_depend>
+  <exec_depend>python3-opencv</exec_depend>
+
+  <test_depend>ament_cmake_pytest</test_depend>
+  <test_depend>apriltag</test_depend>
+  <test_depend>hotel_description</test_depend>
+  <test_depend>hotel_gazebo</test_depend>
+  <test_depend>hotel_navigation</test_depend>
+  <test_depend>nav2_msgs</test_depend>
+  <test_depend>nav_msgs</test_depend>
+  <test_depend>rcl_interfaces</test_depend>
+  <test_depend>ros_gz_interfaces</test_depend>
+  <test_depend>ros_gz_sim</test_depend>
 
   <export>
     <build_type>ament_cmake</build_type>
