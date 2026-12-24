@@ -1,14 +1,15 @@
 #!/bin/bash
-# Runs a Blender script in the background, without the open Blender window. Two at a time; others wait their turn.
+# Runs a Blender script in the background, without the open Blender window. Three at a time; others wait their turn.
 #
 #   tools/render SCRIPT.py [ARGUMENTS...]                   starts from Blender's default file: clear the scene first
 #   tools/render --blend FILE.blend SCRIPT.py [ARGUMENTS...]   open a file first
 #
 # The script finds its arguments after "--" in sys.argv. Use this for modelling, baking and rendering.
-# Set BLENDER to use another Blender program. RENDER_SLOTS changes how many run together (default 2).
+# Set BLENDER to use another Blender program. RENDER_SLOTS changes how many run together (default 3).
+# A job also waits until RENDER_FREE_MB of graphics memory is free (default 2500), for ten minutes at most.
 blend=()
 [ "$1" = "--blend" ] && { blend=("$2"); shift 2; }
-[ -f "$1" ] || { sed -n '2,10p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+[ -f "$1" ] || { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 script="$1"; shift
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; mkdir -p "$root/generated"
 # Order matters: a render slot first, then the machine. Queued renders then never hold up a quiet run.
@@ -16,7 +17,7 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; mkdir -p "$root/generat
 if [ -z "$HOTEL_SIMRUN" ]; then
   slot=; said=
   while [ -z "$slot" ]; do
-    for i in $(seq 1 "${RENDER_SLOTS:-2}"); do
+    for i in $(seq 1 "${RENDER_SLOTS:-3}"); do
       exec {fd}>"$root/generated/.render_$i"
       if flock -n "$fd"; then slot=$i; break; fi
       exec {fd}>&-
@@ -26,6 +27,11 @@ if [ -z "$HOTEL_SIMRUN" ]; then
   exec 7>"$root/generated/.queue.lock" 8>"$root/generated/.machine.lock"
   flock -n 7 || { echo "render: waiting for a quiet run to finish"; until flock -n 7; do sleep 1; done; }
   until flock -n -s 8; do sleep 1; done; exec 7>&-
+  free_mb() { nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -1; }
+  for _ in $(seq 1 200); do
+    now=$(free_mb); [ -z "$now" ] || [ "$now" -ge "${RENDER_FREE_MB:-2500}" ] && break
+    [ -n "$low" ] || { echo "render: waiting for graphics memory ($now MB free)"; low=1; }; sleep 3
+  done
 fi
 # exec: Blender itself keeps the locks, so they end exactly when it ends, and stopping this stops Blender.
 exec "${BLENDER:-blender}" --background "${blend[@]}" --python-exit-code 1 --python "$script" -- "$@"
