@@ -1,4 +1,65 @@
 <?xml version="1.0"?>
+<!-- Wren's frames and a simple shape for RViz. Physics and sensors are in wren.sdf.xacro; both read wren_dimensions.xacro. -->
 <robot xmlns:xacro="http://www.ros.org/wiki/xacro" name="wren">
+  <xacro:include filename="wren_dimensions.xacro"/>
+
+  <material name="ivory"><color rgba="0.93 0.90 0.83 1"/></material>
+  <material name="brass"><color rgba="0.60 0.47 0.27 1"/></material>
+  <material name="rubber"><color rgba="0.06 0.06 0.06 1"/></material>
+
+  <xacro:macro name="fixed" params="child parent:=base_link x:=0 y:=0 z:=0 rpy:='0 0 0'">
+    <link name="${child}"/>
+    <joint name="${child}_joint" type="fixed">
+      <parent link="${parent}"/><child link="${child}"/>
+      <origin xyz="${x} ${y} ${z}" rpy="${rpy}"/>
+    </joint>
+  </xacro:macro>
+
   <link name="base_footprint"/>
+  <joint name="base_link_joint" type="fixed">
+    <parent link="base_footprint"/><child link="base_link"/>
+    <origin xyz="0 0 ${wheel_radius}"/>
+  </joint>
+
+  <link name="base_link">
+    <visual>
+      <origin xyz="0 0 ${(body_bottom + deck_top) / 2 - wheel_radius}"/>
+      <geometry><box size="${length} ${width} ${deck_top - body_bottom}"/></geometry>
+      <material name="ivory"/>
+    </visual>
+    <visual>
+      <origin xyz="-0.030 0 ${(deck_top + body_top) / 2 - wheel_radius}"/>
+      <geometry><box size="0.364 ${2 * upper_half_width} ${body_top - deck_top}"/></geometry>
+      <material name="ivory"/>
+    </visual>
+    <visual>
+      <origin xyz="0 0 ${(body_top + total_height) / 2 - wheel_radius}"/>
+      <geometry><cylinder radius="0.055" length="${total_height - body_top}"/></geometry>
+      <material name="brass"/>
+    </visual>
+  </link>
+
+  <xacro:macro name="wheel" params="side sign">
+    <link name="${side}_wheel">
+      <visual>
+        <origin rpy="${pi / 2} 0 0"/>
+        <geometry><cylinder radius="${wheel_radius}" length="${wheel_width}"/></geometry>
+        <material name="rubber"/>
+      </visual>
+    </link>
+    <joint name="${side}_wheel_joint" type="continuous">
+      <parent link="base_link"/><child link="${side}_wheel"/>
+      <origin xyz="0 ${sign * wheel_separation / 2} 0"/>
+      <axis xyz="0 1 0"/>
+    </joint>
+  </xacro:macro>
+  <xacro:wheel side="left" sign="1"/>
+  <xacro:wheel side="right" sign="-1"/>
+
+  <xacro:fixed child="lidar_link" z="${lidar_z - wheel_radius}"/>
+  <xacro:fixed child="imu_link" z="${imu_z - wheel_radius}"/>
+  <xacro:fixed child="camera_link" x="${camera_x}" z="${camera_z - wheel_radius}"/>
+  <xacro:fixed child="camera_optical_frame" parent="camera_link" rpy="${-pi / 2} 0 ${-pi / 2}"/>
+  <!-- x forward, tilted down: the frame of /camera/points -->
+  <xacro:fixed child="depth_link" x="${depth_x}" z="${depth_z - wheel_radius}" rpy="0 ${depth_tilt} 0"/>
 </robot>

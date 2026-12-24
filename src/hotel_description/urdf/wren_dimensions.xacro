@@ -1,0 +1,59 @@
+<?xml version="1.0"?>
+<!-- Everything both robot files share. The outline and the sensor positions come from config/hotel_layout.yaml;
+     what is written here is what only the robot model needs: wheels, masses and sensor quality. -->
+<robot xmlns:xacro="http://www.ros.org/wiki/xacro">
+  <xacro:arg name="layout" default=""/>
+  <xacro:property name="r" value="${xacro.load_yaml('$(arg layout)')['robot']}"/>
+
+  <!-- Outline -->
+  <xacro:property name="length" value="${r['length']}"/>
+  <xacro:property name="width" value="${r['width']}"/>
+  <xacro:property name="body_top" value="${r['body_height']}"/>
+  <xacro:property name="total_height" value="${r['total_height']}"/>
+  <xacro:property name="body_bottom" value="0.040"/>
+
+  <!-- The front seen from the side, as x z pairs: upright, then raked back over the glass -->
+  <xacro:property name="front_line" value="${[(0.212, 0.194), (0.212, 0.40), (0.210, 0.415), (0.208, 0.43), (0.199, 0.45), (0.185, 0.47), (0.174, 0.49), (0.160, 0.51), (0.147, 0.53)]}"/>
+  <xacro:property name="glass_bottom" value="0.415"/>
+  <xacro:property name="glass_top" value="0.530"/>
+  <xacro:property name="bumper_top" value="0.131"/>
+  <xacro:property name="deck_top" value="0.194"/>
+  <xacro:property name="upper_half_width" value="0.162"/>
+
+  <!-- Drive. The wheels sit inside the outline, so the body always touches first. -->
+  <xacro:property name="wheel_radius" value="0.075"/>
+  <xacro:property name="wheel_width" value="0.034"/>
+  <xacro:property name="wheel_separation" value="0.358"/>
+  <!-- A tyre is crowned and carries its load in the middle. As a full-width cylinder it would stand on its inner edge,
+       and Wren would turn 10 % further than its wheels report. -->
+  <xacro:property name="wheel_contact_width" value="0.001"/>
+  <xacro:property name="wheel_mass" value="1.5"/>
+  <xacro:property name="wheel_torque" value="6.0"/>          <!-- N m each -->
+  <xacro:property name="max_speed" value="${r['max_speed']}"/>
+
+  <!-- Casters. The weight sits slightly forward, so Wren rests on both wheels and the front caster. The rear one hangs
+       a millimetre clear: three points of support cannot rock, and the wheels keep most of the load. -->
+  <xacro:property name="caster_radius" value="0.030"/>
+  <xacro:property name="caster_forward" value="0.205"/>
+  <xacro:property name="caster_clearance_rear" value="0.001"/>
+
+  <!-- Weight without the wheels: battery and motors low down, light shell above -->
+  <xacro:property name="body_mass" value="32.0"/>
+  <xacro:property name="body_com_x" value="0.030"/>
+  <xacro:property name="body_com_z" value="0.220"/>
+
+  <!-- Sensor positions, in base_footprint -->
+  <xacro:property name="lidar_z" value="${r['lidar_height']}"/>
+  <xacro:property name="camera_x" value="${r['camera_forward']}"/>
+  <xacro:property name="camera_z" value="${r['camera_height']}"/>
+  <!-- The depth camera sits above the lens and looks down, both behind the smoked glass of the raked front. It sees the
+       floor from 0.3 m ahead of the bumper, and everything up to the LiDAR's height from 0.4 m. -->
+  <xacro:property name="depth_x" value="0.145"/>
+  <xacro:property name="depth_z" value="0.510"/>
+  <xacro:property name="depth_tilt" value="${radians(20)}"/>
+  <!-- What lies nearer than this is Wren's own front: at most 17 mm from the lens and 81 mm from the depth camera,
+       measured along the direction each one looks -->
+  <xacro:property name="camera_near" value="0.03"/>
+  <xacro:property name="depth_near" value="0.10"/>
+  <xacro:property name="imu_z" value="0.120"/>
+</robot>
