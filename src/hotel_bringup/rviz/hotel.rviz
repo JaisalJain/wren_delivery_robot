@@ -1,0 +1,23 @@
+Panels:
+  - {Class: rviz_common/Displays, Name: Displays}
+Visualization Manager:
+  Class: ""
+  Global Options:
+    Background Color: 250; 249; 246
+    Fixed Frame: map
+    Frame Rate: 30
+  Displays:
+    - {Class: rviz_default_plugins/Grid, Name: Grid, Enabled: true, Cell Size: 1, Plane Cell Count: 60, Color: 220; 216; 206, Alpha: 0.5}
+    - {Class: rviz_default_plugins/Map, Name: Map, Enabled: true, Topic: {Value: /map, Durability Policy: Transient Local, Reliability Policy: Reliable, Depth: 1, History Policy: Keep Last}}
+    - {Class: rviz_default_plugins/RobotModel, Name: Robot, Enabled: true, Description Source: Topic, Description Topic: {Value: /robot_description, Durability Policy: Transient Local, Reliability Policy: Reliable, Depth: 1, History Policy: Keep Last}}
+    - {Class: rviz_default_plugins/LaserScan, Name: LiDAR, Enabled: true, Color Transformer: FlatColor, Color: 154; 75; 47, Size (m): 0.03, Topic: {Value: /scan, Durability Policy: Volatile, Reliability Policy: Best Effort, Depth: 5, History Policy: Keep Last}}
+    - {Class: rviz_default_plugins/Map, Name: Local costmap, Enabled: true, Alpha: 0.5, Color Scheme: costmap, Topic: {Value: /local_costmap/costmap, Durability Policy: Transient Local, Reliability Policy: Reliable, Depth: 1, History Policy: Keep Last}}
+    - {Class: rviz_default_plugins/Path, Name: Plan, Enabled: true, Color: 31; 58; 48, Topic: {Value: /plan, Durability Policy: Volatile, Reliability Policy: Reliable, Depth: 5, History Policy: Keep Last}}
+    - {Class: rviz_default_plugins/Image, Name: Camera, Enabled: true, Topic: {Value: /camera/image_raw, Durability Policy: Volatile, Reliability Policy: Best Effort, Depth: 5, History Policy: Keep Last}}
+  Tools:
+    - {Class: rviz_default_plugins/MoveCamera}
+    - {Class: rviz_default_plugins/SetInitialPose, Topic: {Value: /initialpose, Durability Policy: Volatile, Reliability Policy: Reliable, Depth: 5, History Policy: Keep Last}}
+    - {Class: rviz_default_plugins/SetGoal, Topic: {Value: /goal_pose, Durability Policy: Volatile, Reliability Policy: Reliable, Depth: 5, History Policy: Keep Last}}
+  Views:
+    Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Current View, Angle: 0, Scale: 38, X: 14.5, Y: 2.5, Target Frame: <Fixed Frame>}
+Window Geometry: {Width: 1400, Height: 860}

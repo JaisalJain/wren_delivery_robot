@@ -1,0 +1,6 @@
+uint16 room
+CargoItem[] items
+---
+bool accepted
+string order_id
+string message     # why it was refused, in words a guest can read

@@ -1,0 +1,7 @@
+uint16 room
+---
+bool verified
+int32 seen_tag_id      # -1 if no tag was read
+uint8 frames_agreed
+---
+uint8 attempt

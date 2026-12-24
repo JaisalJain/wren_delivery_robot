@@ -1,0 +1,5 @@
+string order_id
+string action      # loaded, collected, cancel or clear
+---
+bool success
+string message
