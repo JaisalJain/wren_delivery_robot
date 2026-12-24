@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+import sys
+
+from hotel_delivery.manager import main
+
+sys.exit(main())

@@ -11,6 +11,7 @@ rules:
   verify_attempts: 3      # tries at reading the right tag before giving up
   retries_on_blocked_path: 3
   blocked_path_wait_s: 15   # between tries
+  docking_retries: 3        # after the first try, then staff are asked for help
 
 menu:
   - {id: water_still,     name: Still water,       detail: 500 ml glass bottle, max: 4}

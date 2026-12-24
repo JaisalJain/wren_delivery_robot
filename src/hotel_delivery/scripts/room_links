@@ -1,0 +1,6 @@
+#!/usr/bin/env python3
+import sys
+
+from hotel_delivery.room_links import main
+
+sys.exit(main())
