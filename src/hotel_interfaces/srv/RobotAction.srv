@@ -1,4 +1,5 @@
 string action      # retry_docking
 ---
 bool success
+string code        # empty on success, otherwise not_allowed_now
 string message

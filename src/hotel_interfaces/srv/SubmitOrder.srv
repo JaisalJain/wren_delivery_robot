@@ -3,4 +3,5 @@ CargoItem[] items
 ---
 bool accepted
 string order_id
+string code        # empty when accepted, otherwise the reason in one word, such as open_order_exists
 string message     # why it was refused, in words a guest can read

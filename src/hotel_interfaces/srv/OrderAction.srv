@@ -2,4 +2,5 @@ string order_id
 string action      # loaded, collected, cancel or clear
 ---
 bool success
+string code        # empty on success, otherwise not_found or not_allowed_now
 string message
