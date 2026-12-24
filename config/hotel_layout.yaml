@@ -93,7 +93,7 @@ dock:
 robot:
   length: 0.534
   width: 0.414
-  body_height: 0.576
+  body_height: 0.554      # top of the roof, as the CAD outline draws it; the LiDAR looks out above it
   total_height: 0.63
   lidar_height: 0.60
   lidar_range: 12.0
