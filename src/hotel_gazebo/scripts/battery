@@ -1,0 +1,92 @@
+#!/usr/bin/env python3
+"""Wren's battery and the dock's charging contacts, simulated.
+
+It charges only while the robot really stands on the contacts: within 2 cm of the docked position and facing the wall.
+The docking server ends docking on the charging current, so this must never be generous. The position comes
+straight from Gazebo, the way a charging contact knows nothing about ROS.
+"""
+import math
+
+import rclpy
+from gz.msgs10.pose_pb2 import Pose
+from gz.transport13 import Node as GzNode
+from hotel_description import NAME
+from hotel_layout import layout
+from rclpy.node import Node
+from sensor_msgs.msg import BatteryState
+
+CAPACITY = 20.0                     # Ah, eight LiFePO4 cells
+CONTACT_REACH = 0.02                # m from the docked position
+CONTACT_ANGLE = math.radians(5)
+IDLE, DRIVING = 1.0, 3.5            # A drawn standing still, and extra per m/s
+CHARGE, TRICKLE = 6.0, 1.0          # A; a full battery still draws enough to be seen as docked
+RATE = 5.0                          # Hz
+
+
+class Battery(Node):
+    def __init__(self):
+        super().__init__("battery")
+        self.charge = CAPACITY * self.declare_parameter("start_percentage", 0.92).value
+        self.dock = layout()["dock"]["docked"]
+        self.pose = self.last = None
+        self.pub = self.create_publisher(BatteryState, "battery", 10)
+        self.gz = GzNode()
+        self.gz.subscribe(Pose, f"/model/{NAME}/pose", self.on_pose)
+        self.create_timer(1 / RATE, self.tick)
+
+    def on_pose(self, msg):
+        q = msg.orientation
+        self.pose = (msg.position.x, msg.position.y, math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y**2 + q.z**2)))
+
+    def on_contacts(self):
+        x, y, yaw = self.pose
+        off = math.remainder(yaw - self.dock["yaw"], math.tau)
+        return math.hypot(x - self.dock["x"], y - self.dock["y"]) <= CONTACT_REACH and abs(off) <= CONTACT_ANGLE
+
+    def tick(self):
+        now, pose = self.get_clock().now(), self.pose
+        if pose is None:
+            return
+        if self.last is None:
+            self.last = (now, pose)
+        dt = (now - self.last[0]).nanoseconds / 1e9
+        speed = math.hypot(pose[0] - self.last[1][0], pose[1] - self.last[1][1]) / dt if dt > 0 else 0.0
+        self.last = (now, pose)
+
+        level = self.charge / CAPACITY
+        msg = BatteryState()
+        if self.on_contacts():
+            # Full current up to 90 %, then easing off to the trickle
+            current = max(TRICKLE, CHARGE * min(1.0, (1.0 - level) / 0.10))
+            full = BatteryState.POWER_SUPPLY_STATUS_FULL
+            msg.power_supply_status = full if level > 0.995 else BatteryState.POWER_SUPPLY_STATUS_CHARGING
+        else:
+            current = -(IDLE + DRIVING * min(speed, 1.0))
+            msg.power_supply_status = BatteryState.POWER_SUPPLY_STATUS_DISCHARGING
+        self.charge = min(CAPACITY, max(0.0, self.charge + current * dt / 3600))
+
+        level = self.charge / CAPACITY
+        msg.header.stamp = now.to_msg()
+        msg.header.frame_id = "base_link"
+        msg.present = True
+        msg.voltage = 24.8 + 1.8 * level + 0.03 * current
+        msg.current = current
+        msg.charge = self.charge
+        msg.capacity = msg.design_capacity = CAPACITY
+        msg.percentage = level
+        msg.temperature = math.nan
+        msg.power_supply_health = BatteryState.POWER_SUPPLY_HEALTH_GOOD
+        msg.power_supply_technology = BatteryState.POWER_SUPPLY_TECHNOLOGY_LIFE
+        self.pub.publish(msg)
+
+
+def main():
+    rclpy.init()
+    try:
+        rclpy.spin(Battery())
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+
+
+if __name__ == "__main__":
+    main()

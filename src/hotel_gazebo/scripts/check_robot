@@ -1,0 +1,633 @@
+#!/usr/bin/env python3
+"""Checks the simulated robot against the floor plan and against Gazebo's true position.
+
+    ros2 run hotel_gazebo check_robot drive --out DIR     10 m straight, then 360 degrees: wheel odometry against the truth
+    ros2 run hotel_gazebo check_robot topics --out DIR    rate, frame and time stamps of every topic, and the frame tree
+    ros2 run hotel_gazebo check_robot sensors --out DIR   LiDAR against the floor plan, a low box, a door tag, no self-view
+    ros2 run hotel_gazebo check_robot rest --out DIR      a minute standing still at the dock
+    ros2 run hotel_gazebo check_robot limits --out DIR    hard stops, lost commands, touching a wall, charging contacts
+
+It starts the plain world itself and stops it afterwards. Exit code 0 means every line passed. Add --attach to use a
+simulation that is already running; then /odom is compared too, if somebody publishes it.
+"""
+import argparse
+import json
+import math
+import os
+import signal
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import PoseStamped, Twist
+from hotel_description import NAME
+from hotel_gazebo.world import World
+from hotel_layout import config, layout
+from nav_msgs.msg import Odometry
+from rclpy.executors import SingleThreadedExecutor
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from ros_gz_interfaces.msg import Contacts
+from rosgraph_msgs.msg import Clock
+from sensor_msgs.msg import BatteryState, CameraInfo, Image, Imu, JointState, LaserScan, PointCloud2
+from tf2_msgs.msg import TFMessage
+
+BLUE, ORANGE, INK, MUTED = "#257de0", "#f47230", "#191919", "#666666"
+ROBOT = config()["robot"]
+
+
+def seconds(stamp):
+    return stamp.sec + stamp.nanosec * 1e-9
+
+
+def angles(q):
+    """roll, pitch, yaw of a quaternion"""
+    return (math.atan2(2 * (q.w * q.x + q.y * q.z), 1 - 2 * (q.x**2 + q.y**2)),
+            math.asin(max(-1.0, min(1.0, 2 * (q.w * q.y - q.z * q.x)))),
+            math.atan2(2 * (q.w * q.z + q.x * q.y), 1 - 2 * (q.y**2 + q.z**2)))
+
+
+def turn(a):
+    return math.remainder(a, math.tau)
+
+
+class Watcher(Node):
+    """Keeps everything it hears, and drives."""
+
+    def __init__(self):
+        super().__init__("check_robot")
+        self.now = 0.0
+        self.log = {}
+        self.cmd = self.create_publisher(Twist, "/cmd_vel", 10)
+        self.create_subscription(Clock, "/clock", self.on_clock, qos_profile_sensor_data)
+        self.listen("/ground_truth/pose", PoseStamped)
+        self.listen("/wheel/odom", Odometry)
+
+    def on_clock(self, msg):
+        self.now = seconds(msg.clock)
+
+    def listen(self, topic, kind, qos=20):
+        if topic not in self.log:
+            self.log[topic] = []
+            self.create_subscription(kind, topic, lambda m, t=topic: self.log[t].append((time.monotonic(), m)), qos)
+
+    def last(self, topic):
+        return self.log[topic][-1][1]
+
+    def wait(self, duration):
+        """Wait in simulation time."""
+        end = self.now + duration
+        while self.now < end:
+            time.sleep(0.002)
+
+    def wait_for(self, topic, count=1, limit=30.0):
+        """Wait for new messages and return them."""
+        start, end = len(self.log[topic]), time.monotonic() + limit
+        while len(self.log[topic]) < start + count:
+            if time.monotonic() > end:
+                raise RuntimeError(f"nothing arrives on {topic}")
+            time.sleep(0.002)
+        return [m for _, m in self.log[topic][start:start + count]]
+
+    def truth(self):
+        p = self.last("/ground_truth/pose").pose
+        return p.position.x, p.position.y, angles(p.orientation)[2]
+
+    def wheels(self):
+        p = self.last("/wheel/odom").pose.pose
+        return p.position.x, p.position.y, angles(p.orientation)[2]
+
+    def drive(self, v, w):
+        msg = Twist()
+        msg.linear.x, msg.angular.z = float(v), float(w)
+        self.cmd.publish(msg)
+
+    def travel(self, distance, speed, accel=0.4):
+        """Straight on, measured by the wheels, slowing down as the smoother would. Returns once stopped."""
+        x0, y0, _ = self.wheels()
+        v, sign = 0.0, math.copysign(1, distance)
+        while True:
+            x, y, _ = self.wheels()
+            left = abs(distance) - math.hypot(x - x0, y - y0)
+            if left < 0.002:
+                break
+            v = max(0.02, min(speed, v + accel * 0.02, math.sqrt(2 * accel * left)))
+            self.drive(sign * v, 0)
+            self.wait(0.02)
+        self.drive(0, 0)
+        self.wait(1.0)
+
+    def spin(self, angle, speed, accel=1.0):
+        """On the spot, measured by the wheels."""
+        last, turned, w, sign = self.wheels()[2], 0.0, 0.0, math.copysign(1, angle)
+        while True:
+            yaw = self.wheels()[2]
+            turned, last = turned + turn(yaw - last), yaw
+            left = abs(angle) - abs(turned)
+            if left < 0.002:
+                break
+            w = max(0.03, min(speed, w + accel * 0.02, math.sqrt(2 * accel * left)))
+            self.drive(0, sign * w)
+            self.wait(0.02)
+        self.drive(0, 0)
+        self.wait(1.0)
+
+    def place(self, x, y, yaw):
+        World().move(NAME, x, y, yaw)
+        self.wait(1.5)
+
+
+class Report:
+    def __init__(self, out, name):
+        self.out, self.name, self.rows, self.data = out, name, [], {}
+
+    def line(self, what, ok, detail):
+        self.rows.append((bool(ok), what, detail))
+        print(f"{'ok  ' if ok else 'FAIL'}  {what:<44} {detail}", flush=True)
+
+    def finish(self):
+        good = all(r[0] for r in self.rows)
+        text = [f"{'ok  ' if ok else 'FAIL'}  {what:<44} {detail}" for ok, what, detail in self.rows]
+        (self.out / f"{self.name}.txt").write_text("\n".join(text) + "\n")
+        self.data["checks"] = [{"ok": r[0], "what": r[1], "detail": r[2]} for r in self.rows]
+        (self.out / f"{self.name}.json").write_text(json.dumps(self.data, indent=1))
+        print(f"{sum(r[0] for r in self.rows)} of {len(self.rows)} passed, written to {self.out}", flush=True)
+        return good
+
+
+def figure(width, height, columns=1):
+    import matplotlib
+    matplotlib.use("Agg")
+    from matplotlib import pyplot
+    pyplot.rcParams.update({"font.size": 9, "text.color": INK, "axes.labelcolor": MUTED, "axes.edgecolor": "#cccccc",
+                            "xtick.color": MUTED, "ytick.color": MUTED, "axes.grid": True, "grid.color": "#ececec",
+                            "axes.spines.top": False, "axes.spines.right": False, "legend.frameon": False,
+                            "axes.axisbelow": True, "axes.titlelocation": "left", "axes.titlesize": 10})
+    return pyplot.subplots(1, columns, figsize=(width, height), constrained_layout=True)
+
+
+# ------------------------------------------------------------------------------------------------ 10 m and 360 degrees
+
+def check_drive(bot, rep, args):
+    bot.listen("/imu/data", Imu)
+    bot.listen("/odom", Odometry)
+    bot.wait(1.0)
+    paths = {}
+
+    def leg(name, action):
+        """Runs one movement and compares what each source says happened with what did."""
+        begin, i0 = bot.now, len(bot.log["/imu/data"])
+        starts = {t: len(bot.log[t]) - 1 for t in ("/ground_truth/pose", "/wheel/odom", "/odom") if bot.log[t]}
+        action()
+        tracks = {}
+        for topic, i in starts.items():
+            rows = []
+            for _, m in bot.log[topic][i:]:
+                p = m.pose.pose if topic != "/ground_truth/pose" else m.pose
+                rows.append((seconds(m.header.stamp), p.position.x, p.position.y, *angles(p.orientation)))
+            a = np.array(rows)
+            a[:, 5] = np.unwrap(a[:, 5])
+            c, s = math.cos(a[0, 5]), math.sin(a[0, 5])       # each in its own starting frame
+            dx, dy = a[:, 1] - a[0, 1], a[:, 2] - a[0, 2]
+            tracks[topic] = np.column_stack([a[:, 0], c * dx + s * dy, c * dy - s * dx, a[:, 5] - a[0, 5], a[:, 3], a[:, 4]])
+        gyro = [(seconds(m.header.stamp), m.angular_velocity.z) for _, m in bot.log["/imu/data"][i0:]]
+        tracks["gyro"] = sum((b[0] - a[0]) * (a[1] + b[1]) / 2 for a, b in zip(gyro, gyro[1:]))
+        paths[name] = tracks
+        return bot.now - begin
+
+    took = leg("straight", lambda: bot.travel(args.distance, ROBOT["max_speed"]))
+    true = paths["straight"]["/ground_truth/pose"]
+    length = math.hypot(*true[-1, 1:3])
+    rep.line("drove the distance", abs(length - args.distance) < 0.3, f"{length:.3f} m really covered in {took:.1f} s")
+    tilt = np.degrees(np.abs(true[:, 4:6]).max())
+    rep.line("stays level while driving", tilt < 0.5, f"most tilt {tilt:.3f} deg")
+    for topic in ("/wheel/odom", "/odom"):
+        if topic in paths["straight"]:
+            e = paths["straight"][topic][-1]
+            off = math.hypot(e[1] - true[-1, 1], e[2] - true[-1, 2])
+            head = math.degrees(e[3] - true[-1, 3])
+            rep.line(f"{topic} after the straight", off / length < 0.02 and abs(head) < 2,
+                     f"position off {1000 * off:.1f} mm ({100 * off / length:.2f} %), heading off {head:+.3f} deg")
+    rep.line("drives straight", abs(true[-1, 2]) < 0.05, f"{1000 * true[-1, 2]:+.1f} mm sideways, {math.degrees(true[-1, 3]):+.3f} deg")
+
+    for name, angle in (("left turn", math.tau), ("right turn", -math.tau)):
+        leg(name, lambda: bot.spin(angle, 0.6))
+        true = paths[name]["/ground_truth/pose"]
+        for topic in ("/wheel/odom", "/odom"):
+            if topic in paths[name]:
+                e = paths[name][topic][-1]
+                head = math.degrees(e[3] - true[-1, 3])
+                off = math.hypot(e[1] - true[-1, 1], e[2] - true[-1, 2])
+                rep.line(f"{topic} after 360 deg, {name}", abs(head) < 2,
+                         f"really turned {math.degrees(true[-1, 3]):+.2f} deg, heading off {head:+.3f} deg, position off {1000 * off:.1f} mm")
+        g = math.degrees(paths[name]["gyro"] - true[-1, 3])
+        rep.line(f"gyro alone, {name}", abs(g) < 2, f"heading off {g:+.3f} deg")
+        moved = 1000 * np.hypot(true[:, 1], true[:, 2]).max()
+        rep.line(f"turns on the spot, {name}", moved < 20, f"centre moved {moved:.1f} mm")
+
+    fused = "/odom" in paths["straight"]
+    fig, axes = figure(11, 3.6, 3)
+    for ax, name, title in zip(axes, ("straight", "left turn", "right turn"),
+                               (f"{args.distance:g} m straight", "360° to the left", "360° to the right")):
+        true = paths[name]["/ground_truth/pose"]
+        for topic, colour, label in (("/wheel/odom", BLUE, "wheel odometry"), ("/odom", ORANGE, "fused odometry")):
+            if topic in paths[name]:
+                e = paths[name][topic]
+                e = e[(e[:, 0] >= true[0, 0]) & (e[:, 0] <= true[-1, 0])]
+                if name == "straight":
+                    miss = 1000 * np.hypot(*(e[:, k] - np.interp(e[:, 0], true[:, 0], true[:, k]) for k in (1, 2)))
+                else:
+                    miss = np.degrees(e[:, 3] - np.interp(e[:, 0], true[:, 0], true[:, 3]))
+                ax.plot(e[:, 0] - e[0, 0], miss, color=colour, lw=2, label=label)
+        ax.set(title=title, xlabel="time, s", ylabel="position error, mm" if name == "straight" else "heading error, degrees")
+    if fused:
+        axes[0].legend()
+    fig.suptitle(("Odometry" if fused else "Wheel odometry") + " error against Gazebo's true position", x=0.01, ha="left", fontsize=11)
+    fig.savefig(rep.out / "drive.png", dpi=130)
+    rep.data["end"] = {n: {k: (v[-1].tolist() if isinstance(v, np.ndarray) else v) for k, v in p.items()} for n, p in paths.items()}
+
+
+# ---------------------------------------------------------------------------------------------------------- the topics
+
+def check_topics(bot, rep, args):
+    latched = QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+    # topic: type, lowest and highest acceptable rate, frame
+    table = {
+        "/scan": (LaserScan, 9.9, 10.1, "lidar_link"),
+        "/camera/image_raw": (Image, 10, 30, "camera_optical_frame"),
+        "/camera/camera_info": (CameraInfo, 10, 30, "camera_optical_frame"),
+        "/camera/points": (PointCloud2, 9.9, 30, "depth_link"),
+        "/imu/data": (Imu, 99, 101, "imu_link"),
+        "/wheel/odom": (Odometry, 20, 100, "odom"),
+        "/ground_truth/pose": (PoseStamped, 49, 51, "map"),
+        "/battery": (BatteryState, 1, 20, "base_link"),
+        "/joint_states": (JointState, 20, 100, None),
+    }
+    for topic, (kind, *_) in table.items():
+        bot.listen(topic, kind, qos_profile_sensor_data if kind in (Image, PointCloud2, LaserScan) else 50)
+    bot.listen("/tf", TFMessage, 50)
+    bot.listen("/tf_static", TFMessage, latched)
+    bot.wait(3)
+    # From here on it turns slowly, so nothing is measured on an idle robot
+    first = {t: len(v) for t, v in bot.log.items()}
+    begin, wall = bot.now, time.monotonic()
+    while bot.now < begin + args.seconds:
+        bot.drive(0, 0.4)
+        bot.wait(0.05)
+    bot.drive(0, 0)
+    ran, wall = bot.now - begin, time.monotonic() - wall
+    rep.line("real-time factor, everything listened to", ran / wall > 0.9, f"{ran / wall:.3f}  ({ran:.1f} s simulated in {wall:.1f} s)")
+    rep.data["real_time_factor"] = ran / wall
+    rep.data["topics"] = {}
+    for topic, (kind, low, high, frame) in table.items():
+        got = bot.log[topic][first[topic]:]
+        if len(got) < 3:
+            rep.line(topic, False, "nothing arrives")
+            continue
+        stamps = np.array([seconds(m.header.stamp) for _, m in got])
+        arrive = np.array([t for t, _ in got])
+        gaps = np.diff(stamps)
+        rate = (len(got) - 1) / (stamps[-1] - stamps[0])
+        real = (len(got) - 1) / (arrive[-1] - arrive[0])
+        seen = got[-1][1].header.frame_id
+        ok = low <= round(rate, 2) <= high and gaps.min() > 0 and (frame is None or seen == frame)
+        rep.line(topic, ok, f"{rate:6.2f} Hz simulated, {real:6.2f} Hz received, longest gap {1000 * gaps.max():4.0f} ms, frame {seen or '-'}")
+        rep.data["topics"][topic] = {"rate": rate, "received": real, "longest_gap": gaps.max(), "frame": seen}
+    scan, info = bot.last("/scan"), bot.last("/camera/camera_info")
+    rep.line("/scan shape", len(scan.ranges) == 720 and scan.range_max == ROBOT["lidar_range"],
+             f"{len(scan.ranges)} rays, {math.degrees(scan.angle_increment):.3f} deg apart, {scan.range_min:.2f} to {scan.range_max:.1f} m")
+    hfov = math.degrees(2 * math.atan(info.width / 2 / info.k[0]))
+    rep.line("/camera/camera_info shape", [info.width, info.height] == ROBOT["camera_resolution"] and abs(hfov - ROBOT["camera_hfov"]) < 0.01,
+             f"{info.width} x {info.height}, {hfov:.2f} deg wide, f = {info.k[0]:.1f} px")
+    rep.line("/cmd_vel is listened to", bot.count_subscribers("/cmd_vel") == 1, f"{bot.count_subscribers('/cmd_vel')} subscriber")
+    rep.line("/ground_truth/contacts exists", bot.count_publishers("/ground_truth/contacts") == 1, "silent unless something touches the body")
+
+    links = {}
+    for topic in ("/tf", "/tf_static"):
+        for _, m in bot.log[topic]:
+            for t in m.transforms:
+                links.setdefault(t.child_frame_id, set()).add(t.header.frame_id)
+    want = {"base_link": "base_footprint", "lidar_link": "base_link", "camera_link": "base_link", "camera_optical_frame": "camera_link",
+            "depth_link": "base_link", "imu_link": "base_link", "left_wheel": "base_link", "right_wheel": "base_link"}
+    wrong = [c for c, p in want.items() if links.get(c) != {p}]
+    rep.line("frame tree", not wrong, "every frame has the right single parent" if not wrong else f"wrong: {wrong}")
+    fused = bot.count_publishers("/odom")
+    rep.line("odom to base_footprint is left to the EKF", fused or "base_footprint" not in links,
+             "EKF running" if fused else "not published by the simulation")
+
+
+# --------------------------------------------------------------------------------------------------------- the sensors
+
+def raycast(x, y, directions, reach, height):
+    """What a perfect LiDAR would measure, from the floor plan."""
+    best = np.full(len(directions), np.inf)
+    dx, dy = np.cos(directions), np.sin(directions)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        for b in layout()["walls"] + layout()["solids"]:
+            if b["z0"] <= height <= b["z1"]:
+                tx = np.sort([(b["x0"] - x) / dx, (b["x1"] - x) / dx], axis=0)
+                ty = np.sort([(b["y0"] - y) / dy, (b["y1"] - y) / dy], axis=0)
+                enter, leave = np.maximum(tx[0], ty[0]), np.minimum(tx[1], ty[1])
+                hit = (enter <= leave) & (enter > 0)
+                best[hit] = np.minimum(best[hit], enter[hit])
+    best[best > reach] = np.inf
+    return best
+
+
+def cloud(msg):
+    """Points of a PointCloud2 as rows of x, y, z without the empty ones, and how many were not a number."""
+    at = {f.name: f.offset for f in msg.fields}
+    raw = np.frombuffer(bytes(msg.data), np.uint8).reshape(-1, msg.point_step)
+    pts = np.stack([raw[:, at[k]:at[k] + 4].copy().view(np.float32)[:, 0] for k in "xyz"], axis=1)
+    return pts[np.isfinite(pts).all(axis=1)], int(np.isnan(pts).any(axis=1).sum())
+
+
+def picture(msg):
+    return np.frombuffer(bytes(msg.data), np.uint8).reshape(msg.height, msg.width, 3)
+
+
+def check_sensors(bot, rep, args):
+    import cv2
+    np.seterr(invalid="ignore")         # "nothing there" minus "nothing there"
+    bot.listen("/scan", LaserScan, qos_profile_sensor_data)
+    bot.listen("/camera/image_raw", Image, qos_profile_sensor_data)
+    bot.listen("/camera/camera_info", CameraInfo)
+    bot.listen("/camera/points", PointCloud2, qos_profile_sensor_data)
+    bot.listen("/tf_static", TFMessage, QoSProfile(depth=10, durability=DurabilityPolicy.TRANSIENT_LOCAL))
+    world, plan = World(), layout()
+    bot.wait_for("/camera/points", 2)
+
+    # LiDAR, from several places
+    dock, stop = plan["dock"]["docked"], plan["rooms"][103]["stop"]
+    places = {"dock": (dock["x"], dock["y"], dock["yaw"]), "lobby": (2.6, 0.0, 0.7), "corridor": (12.0, 0.1, 0.0),
+              "door 103": (stop["x"], stop["y"], stop["yaw"]), "wing": (21.8, 6.0, math.pi / 2)}
+    readings, early, bent, shown = 0, 0, [], None
+    for name, (x, y, yaw) in places.items():
+        bot.place(x, y, yaw)
+        tx, ty, tyaw = bot.truth()
+        scans = bot.wait_for("/scan", 10)
+        angle = scans[0].angle_min + np.arange(720) * scans[0].angle_increment
+        want = raycast(tx, ty, tyaw + angle, ROBOT["lidar_range"], ROBOT["lidar_height"])
+        # Where the plan's distance jumps between neighbouring rays, half a millimetre decides which side is hit
+        calm = np.isfinite(want) & (np.abs(want - np.roll(want, 1)) < 0.25) & (np.abs(want - np.roll(want, -1)) < 0.25)
+        got = np.array([s.ranges for s in scans])
+        # Gazebo's LiDAR rounds each ray's direction by up to about half a degree, so along a wall seen at a shallow
+        # angle a reading belongs somewhere between its neighbours. Nearer than all three would be something in the way.
+        early += int((got < np.minimum(want, np.minimum(np.roll(want, 1), np.roll(want, -1))) - 0.05)[:, calm].sum())
+        slope = (raycast(tx, ty, tyaw + angle + 1e-4, ROBOT["lidar_range"], ROBOT["lidar_height"]) - want) / 1e-4
+        shallow = calm & (np.abs(slope) > 2) & (np.abs(slope) < 30) & np.isfinite(got).all(axis=0)
+        bent += np.degrees((got.mean(axis=0) - want)[shallow] / slope[shallow]).tolist()
+        lost = int((~np.isfinite(got[:, calm])).sum())
+        miss = (got - want)[:, calm]
+        miss = miss[np.isfinite(miss)]
+        readings += len(miss)
+        rep.line(f"LiDAR against the floor plan, {name}", abs(miss.mean()) < 0.005 and miss.std() < 0.02 and lost == 0,
+                 f"mean {1000 * miss.mean():+.1f} mm, spread {1000 * miss.std():.1f} mm, worst {1000 * np.abs(miss).max():.0f} mm, {calm.sum()} rays, {lost} lost")
+        if name == "lobby":
+            shown = (tx, ty, tyaw + angle, got[0])
+    nearest = min(min(m.ranges) for _, m in bot.log["/scan"])
+    corner = layout()["robot"]["turning_radius"]
+    rep.line("LiDAR sees no part of Wren", nearest > corner + 0.02, f"nearest of all readings {nearest:.2f} m, Wren's own corners reach {corner:.2f} m")
+    rep.line("nothing in the LiDAR's way", early == 0, f"{early} of {readings} readings nearer than the plan allows")
+
+    rep.line("LiDAR ray directions", abs(np.mean(bent)) < 0.05 and np.std(bent) < 0.25,
+             f"off by {np.mean(bent):+.3f} deg on average, spread {np.std(bent):.3f} deg, largest {np.abs(bent).max():.2f} deg")
+
+    fig, ax = figure(9, 5.6)
+    x, y, a, r = shown
+    for b in plan["walls"] + plan["solids"]:
+        if b["z0"] <= ROBOT["lidar_height"] <= b["z1"] and b["x0"] < 15:
+            ax.fill([b["x0"], b["x1"], b["x1"], b["x0"]], [b["y0"], b["y0"], b["y1"], b["y1"]], color="#d9d9d9", lw=0)
+    seen = np.isfinite(r)
+    ax.scatter(x + r[seen] * np.cos(a[seen]), y + r[seen] * np.sin(a[seen]), s=5, color=BLUE, lw=0, label="one LiDAR scan")
+    ax.plot(x, y, "o", ms=9, color=ORANGE, label="Wren")
+    ax.fill([], [], color="#d9d9d9", label="floor plan at the LiDAR's height")
+    ax.set(aspect="equal", xlim=(-0.6, 15), ylim=(-4, 7.5), xlabel="x, m", ylabel="y, m")
+    fig.suptitle("One scan from the lobby, laid over the floor plan", x=0.01, ha="left", fontsize=11)
+    ax.legend(loc="lower left", bbox_to_anchor=(0, 1.05), ncols=3, borderaxespad=0)
+    fig.savefig(rep.out / "scan.png", dpi=130)
+
+    # The tag beside door 103, through the real picture
+    bot.place(*places["door 103"])
+    pic = bot.wait_for("/camera/image_raw", 2)[-1]
+    frame = picture(pic)
+    cv2.imwrite(str(rep.out / "camera_door_103.png"), frame[:, :, ::-1])
+    corners, ids, _ = cv2.aruco.detectMarkers(cv2.cvtColor(frame, cv2.COLOR_RGB2GRAY), cv2.aruco.getPredefinedDictionary(cv2.aruco.DICT_APRILTAG_36h11))
+    ids = [] if ids is None else ids.flatten().tolist()
+    if plan["rooms"][103]["tag_id"] in ids:
+        c = corners[ids.index(plan["rooms"][103]["tag_id"])][0]
+        wide = np.linalg.norm(np.roll(c, 1, axis=0) - c, axis=1).mean()
+        tag, (x, y, yaw) = plan["rooms"][103]["tag"], bot.truth()
+        f = bot.last("/camera/camera_info").k[0]
+        away = (tag["x"] - x) * math.cos(yaw) + (tag["y"] - y) * math.sin(yaw) - ROBOT["camera_forward"]
+        side = (tag["x"] - x) * math.sin(yaw) - (tag["y"] - y) * math.cos(yaw)
+        off = c.mean(axis=0) - (pic.width / 2 + f * side / away, pic.height / 2)
+        size = f * plan["tag_size"] / away
+        rep.line("door tag in the picture", np.hypot(*off) < 3 and abs(wide - size) < 3,
+                 f"tag {ids}, {wide:.1f} px wide ({size:.1f} expected), {np.hypot(*off):.1f} px from where the plan puts it")
+    else:
+        rep.line("door tag in the picture", False, f"tags read: {ids}")
+
+    # The depth camera: an empty corridor first, then a box 0.25 m high
+    bot.place(9.0, 0.0, 0.0)
+    cv2.imwrite(str(rep.out / "camera_corridor.png"), picture(bot.wait_for("/camera/image_raw", 2)[-1])[:, :, ::-1])
+    mount = [t.transform for _, m in bot.log["/tf_static"] for t in m.transforms if t.child_frame_id in ("base_link", "depth_link")]
+    at = [sum(getattr(t.translation, k) for t in mount) for k in "xyz"]
+    tilt = max((angles(t.rotation)[1] for t in mount), key=abs)
+
+    def points(count=5):
+        """Everything the depth camera sees, in base_footprint, placed only by the published frames"""
+        pts, bad = zip(*(cloud(m) for m in bot.wait_for("/camera/points", count)))
+        p = np.concatenate(pts)
+        c, s = math.cos(tilt), math.sin(tilt)
+        return np.column_stack([at[0] + c * p[:, 0] + s * p[:, 2], at[1] + p[:, 1], at[2] - s * p[:, 0] + c * p[:, 2]]), sum(bad)
+
+    pts, bad = points()
+    floor = pts[(np.abs(pts[:, 1]) < 0.8) & (pts[:, 0] < 2.5)]
+    level = np.percentile(np.abs(floor[:, 2]), 99) if len(floor) else math.inf
+    rep.line("depth camera sees the floor as flat", len(floor) and abs(floor[:, 2].mean()) < 0.01 and level < 0.04,
+             f"mean height {1000 * floor[:, 2].mean():+.1f} mm, 99 % within {1000 * level:.0f} mm, {bad} broken points")
+    bumper = ROBOT["length"] / 2
+    inside = (pts[:, 0] < bumper + 0.05) & (pts[:, 2] < ROBOT["total_height"])
+    rep.line("depth camera sees no part of Wren", not inside.any(), f"{inside.sum()} of {len(pts)} points at the body, floor starts {pts[:, 0].min() - bumper:.2f} m ahead")
+    side = None
+    for ahead in (0.4, 0.7, 1.0, 1.5, 2.0):
+        x, y, yaw = bot.truth()
+        world.add_box("low_box", (0.30, 0.30, 0.25), x + bumper + ahead + 0.15, y)
+        bot.wait(1.0)
+        pts, _ = points()
+        front = pts[(np.abs(pts[:, 1]) < 0.15) & (np.abs(pts[:, 0] - bumper - ahead) < 0.04) & (pts[:, 2] > 0.05)]
+        top = np.percentile(front[:, 2], 98) if len(front) else 0
+        rep.line(f"box 0.25 m high, {ahead} m ahead", len(front) / 5 > 50 and top > 0.22,
+                 f"{len(front) // 5} points on its face per picture, seen up to {top:.2f} m, face at {np.median(front[:, 0]) - bumper if len(front) else math.nan:.3f} m")
+        if ahead == 1.0:
+            side = pts[np.abs(pts[:, 1]) < 0.12]
+        world.remove("low_box")
+        bot.wait(0.5)
+    fig, ax = figure(9, 3)
+    ax.axhline(ROBOT["lidar_height"], color=MUTED, lw=1, ls=(0, (4, 3)))
+    ax.text(3.45, ROBOT["lidar_height"] + 0.02, "LiDAR's height", ha="right", color=MUTED)
+    ax.scatter(side[:, 0], side[:, 2], s=4, color=BLUE, lw=0)
+    ax.plot(at[0], at[2], "o", ms=8, color=ORANGE)
+    ax.annotate("depth camera", (at[0], at[2]), xytext=(8, 6), textcoords="offset points", color=INK)
+    ax.annotate("box 0.25 m high", (bumper + 1.0, 0.25), xytext=(-4, 10), textcoords="offset points", color=INK)
+    ax.set(xlim=(0, 3.5), ylim=(-0.08, 0.75), aspect="equal", xlabel="ahead of the base centre, m", ylabel="height, m",
+           title="What the depth camera sees of a box 1 m ahead, from the side")
+    fig.savefig(rep.out / "points.png", dpi=130)
+
+
+# ------------------------------------------------------------------------------------------------------ standing still
+
+def check_rest(bot, rep, args):
+    bot.listen("/battery", BatteryState)
+    dock = layout()["dock"]["docked"]
+    bot.wait(2)
+    begin = len(bot.log["/ground_truth/pose"])
+    bot.wait(args.seconds)
+    rows = np.array([(seconds(m.header.stamp), m.pose.position.x, m.pose.position.y, m.pose.position.z, *angles(m.pose.orientation))
+                     for _, m in bot.log["/ground_truth/pose"][begin:]])
+    off = math.hypot(rows[0, 1] - dock["x"], rows[0, 2] - dock["y"])
+    rep.line("starts on the dock", off < 0.005 and abs(turn(rows[0, 6] - dock["yaw"])) < 0.01, f"{1000 * off:.2f} mm from the docked position")
+    drift = np.hypot(rows[:, 1] - rows[0, 1], rows[:, 2] - rows[0, 2])
+    rep.line("does not creep", drift.max() < 0.001, f"{1e6 * drift.max():.1f} micrometres in {rows[-1, 0] - rows[0, 0]:.0f} s")
+    yaw = np.unwrap(rows[:, 6])
+    rep.line("does not turn", np.ptp(yaw) < 1e-3, f"{math.degrees(np.ptp(yaw)):.5f} deg")
+    step = np.abs(np.diff(rows[:, 1:4], axis=0)).max()
+    rep.line("does not jitter", step < 1e-4, f"largest change between two readings {1e6 * step:.2f} micrometres")
+    rep.line("stands level", np.abs(rows[:, 4:6]).max() < math.radians(0.2),
+             f"roll {math.degrees(np.abs(rows[:, 4]).max()):.4f}, pitch {math.degrees(np.abs(rows[:, 5]).max()):.4f} deg, height {1000 * rows[:, 3].mean():+.3f} mm")
+    amps = [m.current for _, m in bot.log["/battery"]]
+    rep.line("charges at the dock", min(amps) > 0.5, f"{min(amps):.2f} to {max(amps):.2f} A, {100 * bot.last('/battery').percentage:.1f} % full")
+
+
+# ------------------------------------------------------------------------------------------------ limits of the machine
+
+def check_limits(bot, rep, args):
+    bot.listen("/battery", BatteryState)
+    bot.listen("/ground_truth/contacts", Contacts)
+    dock = layout()["dock"]["docked"]
+
+    def hold(v, duration):
+        """Keeps one speed for a while, without any smoothing, then commands a stop."""
+        end = bot.now + duration
+        while bot.now < end:
+            bot.drive(v, 0)
+            bot.wait(0.05)
+
+    def tilt_during(action):
+        i = len(bot.log["/ground_truth/pose"])
+        action()
+        return math.degrees(max(max(map(abs, angles(m.pose.orientation)[:2])) for _, m in bot.log["/ground_truth/pose"][i:]))
+
+    # Out of the dock slowly and back in, watching the charging current against the true distance
+    bot.wait(2)
+    i = len(bot.log["/battery"])
+    for v in (-0.03, 0.03):
+        hold(v, 2.7)
+        bot.drive(0, 0)
+        bot.wait(1.0)
+    times, dist = np.array([(seconds(m.header.stamp), math.hypot(m.pose.position.x - dock["x"], m.pose.position.y - dock["y"]))
+                            for _, m in bot.log["/ground_truth/pose"]]).T
+    on, away = [], []
+    for _, m in bot.log["/battery"][i:]:
+        (on if m.current > 0.5 else away).append(float(np.interp(seconds(m.header.stamp), times, dist)))
+    ok = bool(on and away) and max(on) < 0.0215 and min(away) > 0.0185
+    rep.line("charges only within 2 cm of the dock", ok,
+             f"charging up to {1000 * max(on):.1f} mm, not charging from {1000 * min(away):.1f} mm" if on and away else "never changed")
+    bot.place(dock["x"], dock["y"], dock["yaw"] + math.radians(20))
+    amp = bot.wait_for("/battery", 2)[-1].current
+    rep.line("does not charge when turned away", amp < 0, f"{amp:.2f} A at the dock, turned 20 deg")
+
+    # Full speed, then a hard stop, both ways, then the fastest turn
+    stops = []
+
+    def dash(v):
+        hold(v, 3.0)
+        x0, y0, _ = bot.truth()
+        bot.drive(0, 0)
+        bot.wait(1.5)
+        x1, y1, _ = bot.truth()
+        stops.append(math.hypot(x1 - x0, y1 - y0))
+
+    bot.place(8.0, 0.0, 0.0)
+    most = max(tilt_during(lambda: dash(ROBOT["max_speed"])), tilt_during(lambda: dash(-ROBOT["max_speed"])),
+               tilt_during(lambda: bot.spin(math.pi, 1.0, 3.0)))
+    rep.line("does not tip in hard stops and turns", most < 0.5, f"most tilt {most:.3f} deg, stops from full speed within {max(stops):.2f} m")
+
+    # The commands dry up in the middle of a drive
+    bot.place(8.0, 0.0, 0.0)
+    hold(0.3, 2.0)
+    t0, x0 = bot.now, bot.truth()[0]
+    bot.wait(3)
+    moved = [(seconds(m.header.stamp), m.pose.position.x) for _, m in bot.log["/ground_truth/pose"] if seconds(m.header.stamp) >= t0]
+    halted = next((t for t, x in moved if abs(x - moved[-1][1]) < 0.001), math.inf)
+    rep.line("stops when commands dry up", halted - t0 < 1.0 and abs(moved[-1][1] - moved[-50][1]) < 0.001,
+             f"standing {halted - t0:.2f} s after the last command, {moved[-1][1] - x0:.2f} m on")
+
+    # Nothing touched the body so far. Now drive into a wall.
+    quiet = len(bot.log["/ground_truth/contacts"])
+    rep.line("no contact while nothing is touched", quiet == 0, f"{quiet} messages")
+    bot.place(12.4, -0.5, -math.pi / 2)
+    hold(0.2, 4.0)
+    bot.drive(0, 0)
+    bot.wait(0.5)
+    hits = [m for _, m in bot.log["/ground_truth/contacts"]]
+    names = sorted({(c.collision1.name, c.collision2.name) for m in hits for c in m.contacts})
+    rate = (len(hits) - 1) / (seconds(hits[-1].header.stamp) - seconds(hits[0].header.stamp)) if len(hits) > 2 else 0
+    rep.line("touching a wall is reported", bool(hits) and all("wren::base_link::body" in "".join(n) for n in names), f"{len(hits)} messages, {rate:.0f} Hz: {names[:2]}")
+    gap = bot.truth()[1] - ROBOT["length"] / 2 - config()["building"]["corridor"]["y"][0]
+    rep.line("the body meets the wall where it stands", abs(gap) < 0.005, f"front {1000 * gap:+.1f} mm from the wall line")
+
+
+CHECKS = {"drive": (check_drive, "1.7 0 0"), "topics": (check_topics, "12 0 0"), "sensors": (check_sensors, "12 0 0"),
+          "rest": (check_rest, ""), "limits": (check_limits, "")}
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("check", choices=CHECKS)
+    ap.add_argument("--out", type=Path, required=True, help="folder for the results")
+    ap.add_argument("--attach", action="store_true", help="use the simulation that is already running")
+    ap.add_argument("--distance", type=float, default=10.0, help="metres for the straight drive")
+    ap.add_argument("--seconds", type=float, default=0, help="length of the topics (20) and rest (60) checks")
+    args = ap.parse_args()
+    args.seconds = args.seconds or {"rest": 60.0}.get(args.check, 20.0)
+    args.out.mkdir(parents=True, exist_ok=True)
+    check, start = CHECKS[args.check]
+    for kind in ("txt", "json"):        # so that a run that breaks off never leaves an older result behind
+        (args.out / f"{args.check}.{kind}").unlink(missing_ok=True)
+    sim = None
+    if not args.attach:
+        sim = subprocess.Popen(["ros2", "launch", "hotel_gazebo", "gazebo.launch.py", "world:=plain", "gui:=false"]
+                               + ([f"start_pose:={start}"] if start else []))
+    rclpy.init()
+    bot, rep, good = Watcher(), Report(args.out, args.check), False
+    executor = SingleThreadedExecutor()
+    executor.add_node(bot)
+    threading.Thread(target=executor.spin, daemon=True).start()
+    try:
+        bot.wait_for("/ground_truth/pose", 1, 90)
+        bot.wait_for("/wheel/odom", 1, 30)
+        bot.wait(1.0)
+        check(bot, rep, args)
+        good = rep.finish()
+    except Exception:
+        import traceback
+        traceback.print_exc()
+    finally:
+        if sim:
+            sim.send_signal(signal.SIGINT)
+            try:
+                sim.wait(20)
+            except subprocess.TimeoutExpired:
+                sim.terminate()
+    sys.stdout.flush()
+    os._exit(0 if good else 1)      # at once: the simulation it was talking to has gone
+
+
+if __name__ == "__main__":
+    main()
