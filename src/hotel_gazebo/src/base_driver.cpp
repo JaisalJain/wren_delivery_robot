@@ -1,6 +1,8 @@
 // What the motor controller and IMU board would do on a real robot: pass speed commands to the wheels and stop when
-// they dry up, and report wheel odometry and IMU data with honest uncertainties. It also hands out Gazebo's true
-// position for tests. Everything is stamped with the simulation time Gazebo put on it.
+// they dry up, and report wheel odometry, IMU data and LiDAR scans with honest uncertainties. It also hands out Gazebo's
+// true position for tests, and can unplug the LiDAR for them. Everything is stamped with the simulation time Gazebo put on it.
+#include <atomic>
+#include <chrono>
 #include <cmath>
 #include <memory>
 #include <mutex>
@@ -9,7 +11,9 @@
 
 #include <geometry_msgs/msg/pose_stamped.hpp>
 #include <geometry_msgs/msg/twist.hpp>
+#include <gz/msgs/boolean.pb.h>
 #include <gz/msgs/imu.pb.h>
+#include <gz/msgs/laserscan.pb.h>
 #include <gz/msgs/odometry.pb.h>
 #include <gz/msgs/pose.pb.h>
 #include <gz/msgs/twist.pb.h>
@@ -18,6 +22,9 @@
 #include <rclcpp/rclcpp.hpp>
 #include <ros_gz_bridge/convert.hpp>
 #include <sensor_msgs/msg/imu.hpp>
+#include <sensor_msgs/msg/laser_scan.hpp>
+
+#include "announce.hpp"
 
 class BaseDriver : public rclcpp::Node
 {
@@ -28,23 +35,44 @@ public:
     timeout_ = declare_parameter("command_timeout", 0.5);
     // Gazebo's wheels are perfect; real ones are not. Defaults for a carefully calibrated base.
     distance_error_ = declare_parameter("odometry.distance_error", 0.005);   // reads this share too far
-    turn_error_ = declare_parameter("odometry.turn_error", 0.003);           // and this share too much turning
+    turn_error_ = declare_parameter("odometry.turn_error", 0.005);           // and this share too much turning
     pull_ = declare_parameter("odometry.pull", 0.0014);                      // rad per m: tyres 0.05 % unequal
     jitter_ = declare_parameter("odometry.jitter", 0.02);                    // share of the speed, on every reading
     const auto model = declare_parameter("model", "wren");
-    wheels_ = gz_.Advertise<gz::msgs::Twist>("/cmd_vel");
+    offer_commands();
     odom_ = create_publisher<nav_msgs::msg::Odometry>("/wheel/odom", 10);
     imu_ = create_publisher<sensor_msgs::msg::Imu>("/imu/data", 20);
+    scan_ = create_publisher<sensor_msgs::msg::LaserScan>("/scan", 10);
     truth_ = create_publisher<geometry_msgs::msg::PoseStamped>("/ground_truth/pose", 10);
 
     command_ = create_subscription<geometry_msgs::msg::Twist>(
       "/cmd_vel", 1, [this](const geometry_msgs::msg::Twist & msg) {on_command(msg);});
+    const std::string pose = "/model/" + model + "/pose";
     gz_.Subscribe("/wheel/odom", &BaseDriver::on_odometry, this);
     gz_.Subscribe("/imu/data", &BaseDriver::on_imu, this);
-    gz_.Subscribe("/model/" + model + "/pose", &BaseDriver::on_pose, this);
+    gz_.Subscribe("/scan", &BaseDriver::on_scan, this);
+    gz_.Subscribe(pose, &BaseDriver::on_pose, this);
+    gz_.Advertise("/scan/enable", &BaseDriver::on_lidar_switch, this);
+    repeat_ = create_wall_timer(
+      std::chrono::seconds(2), [this, pose] {
+        hotel_gazebo::announce_again({"/wheel/odom", "/imu/data", "/scan", pose});
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (!wheels_.HasConnections()) {
+          offer_commands();
+        }
+      });
   }
 
 private:
+  // The wheels are a listener inside Gazebo, and their one answer to this offer can be lost as well (see announce.hpp).
+  // Then no command would ever reach them. Only an offer from a new node makes them answer again.
+  void offer_commands()
+  {
+    wheels_ = gz::transport::Node::Publisher();
+    wheels_node_ = std::make_unique<gz::transport::Node>();
+    wheels_ = wheels_node_->Advertise<gz::msgs::Twist>("/cmd_vel");
+  }
+
   void on_command(const geometry_msgs::msg::Twist & msg)
   {
     gz::msgs::Twist out;
@@ -117,6 +145,23 @@ private:
     imu_->publish(out);
   }
 
+  void on_scan(const gz::msgs::LaserScan & msg)
+  {
+    if (plugged_in_) {
+      sensor_msgs::msg::LaserScan out;
+      ros_gz_bridge::convert_gz_to_ros(msg, out);
+      scan_->publish(out);
+    }
+  }
+
+  bool on_lidar_switch(const gz::msgs::Boolean & on, gz::msgs::Boolean & done)
+  {
+    plugged_in_ = on.data();
+    RCLCPP_WARN(get_logger(), "LiDAR %s", on.data() ? "plugged in" : "unplugged");
+    done.set_data(true);
+    return true;
+  }
+
   void on_pose(const gz::msgs::Pose & msg)
   {
     geometry_msgs::msg::PoseStamped out;
@@ -136,11 +181,15 @@ private:
   std::mutex mutex_;
   double now_{0.0}, commanded_at_{0.0};
   bool moving_{false};
+  std::atomic<bool> plugged_in_{true};
+  std::unique_ptr<gz::transport::Node> wheels_node_;
   gz::transport::Node::Publisher wheels_;
   rclcpp::Publisher<nav_msgs::msg::Odometry>::SharedPtr odom_;
   rclcpp::Publisher<sensor_msgs::msg::Imu>::SharedPtr imu_;
+  rclcpp::Publisher<sensor_msgs::msg::LaserScan>::SharedPtr scan_;
   rclcpp::Publisher<geometry_msgs::msg::PoseStamped>::SharedPtr truth_;
   rclcpp::Subscription<geometry_msgs::msg::Twist>::SharedPtr command_;
+  rclcpp::TimerBase::SharedPtr repeat_;
   gz::transport::Node gz_;     // last, so its callbacks stop before anything they use is gone
 };
 

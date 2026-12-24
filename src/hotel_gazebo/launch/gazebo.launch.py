@@ -7,7 +7,7 @@ import math
 import os
 from pathlib import Path
 
-from ament_index_python.packages import get_package_share_directory
+from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from hotel_description import NAME, sdf, urdf
 from hotel_layout import ROOT, layout
 from launch import LaunchDescription
@@ -33,7 +33,7 @@ def start(context):
     window = "" if get("gui") == "true" else "-s --headless-rendering "
     gz = os.path.join(get_package_share_directory("ros_gz_sim"), "launch", "gz_sim.launch.py")
     bridge = lambda name, config, **more: Node(
-        package="ros_gz_bridge", executable="parameter_bridge", name=name, output="screen",
+        package="hotel_gazebo", executable="bridge", name=name, output="screen",
         parameters=[{"config_file": str(here / "config" / config)}], **more)
     return [
         IncludeLaunchDescription(PythonLaunchDescriptionSource(gz),
@@ -42,12 +42,12 @@ def start(context):
              parameters=[{"robot_description": urdf()}]),
         Node(package="ros_gz_sim", executable="create", output="screen",
              arguments=["-name", NAME, "-string", sdf(), "-x", str(x), "-y", str(y), "-z", "0", "-Y", str(yaw)]),
+        Node(package="hotel_gazebo", executable="base_driver", output="screen", parameters=[{"model": NAME}]),
+        Node(package="hotel_gazebo", executable="battery", output="screen"),
         bridge("bridge", "bridge.yaml"),
         bridge("bridge_camera", "bridge_camera.yaml",
                additional_env={"FASTRTPS_DEFAULT_PROFILES_FILE": str(here / "config" / "large_messages.xml"),
                                "FASTDDS_DEFAULT_PROFILES_FILE": str(here / "config" / "large_messages.xml")}),
-        Node(package="hotel_gazebo", executable="base_driver", output="screen", parameters=[{"model": NAME}]),
-        Node(package="hotel_gazebo", executable="battery", output="screen"),
     ]
 
 
@@ -60,6 +60,8 @@ def generate_launch_description():
         DeclareLaunchArgument("start_pose", default_value="",
                               description="'x y yaw' in metres and degrees, instead of the dock"),
         AppendEnvironmentVariable("GZ_SIM_RESOURCE_PATH", str(ROOT / "assets")),
+        AppendEnvironmentVariable("GZ_SIM_SYSTEM_PLUGIN_PATH",
+                                  str(Path(get_package_prefix("hotel_gazebo")) / "lib" / "hotel_gazebo" / "plugins")),
         SetParameter("use_sim_time", True),
         OpaqueFunction(function=start),
     ])

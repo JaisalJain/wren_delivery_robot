@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Puts things in Wren's way while the simulation runs.
+
+    ros2 run hotel_gazebo scene add suitcase 12.0 0.3 [--yaw 30] [--size 0.25 0.4 0.55] [--name left_behind]
+    ros2 run hotel_gazebo scene walk 20.4 0.3  8.6 0.3 [--speed 0.8] [--name somebody]
+    ros2 run hotel_gazebo scene list
+    ros2 run hotel_gazebo scene remove left_behind        (or: remove --all)
+    ros2 run hotel_gazebo scene push 0 0.5 [--turn 20]    forward and left, in metres
+    ros2 run hotel_gazebo scene lidar off|on
+
+Kinds: suitcase, low_box, trolley, barrier, box, card. Positions in metres on the floor plan, angles in degrees.
+For a simulation started by tools/simrun, export the ROS_DOMAIN_ID and GZ_PARTITION it prints.
+"""
+import argparse
+import math
+import os
+import sys
+import threading
+import time
+
+import rclpy
+from hotel_gazebo.scene import SIZES, Scene
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    todo = ap.add_subparsers(dest="todo", required=True)
+    add = todo.add_parser("add")
+    add.add_argument("kind", choices=SIZES)
+    add.add_argument("x", type=float)
+    add.add_argument("y", type=float)
+    add.add_argument("--z", type=float, default=0.0, help="height of its underside")
+    add.add_argument("--yaw", type=float, default=0.0)
+    add.add_argument("--size", type=float, nargs=3, metavar=("X", "Y", "HEIGHT"))
+    add.add_argument("--name")
+    walk = todo.add_parser("walk")
+    walk.add_argument("points", type=float, nargs="+", metavar="X Y")
+    walk.add_argument("--speed", type=float, default=0.8)
+    walk.add_argument("--name")
+    todo.add_parser("list")
+    remove = todo.add_parser("remove")
+    remove.add_argument("names", nargs="*")
+    remove.add_argument("--all", action="store_true")
+    push = todo.add_parser("push")
+    push.add_argument("forward", type=float)
+    push.add_argument("left", type=float)
+    push.add_argument("--turn", type=float, default=0.0)
+    lidar = todo.add_parser("lidar")
+    lidar.add_argument("state", choices=("on", "off"))
+    args = ap.parse_args()
+
+    rclpy.init()
+    node = rclpy.create_node("scene")
+    scene = Scene(node)
+    threading.Thread(target=rclpy.spin, args=(node,), daemon=True).start()
+    end = time.monotonic() + 10
+    while not node.count_publishers("/ground_truth/things"):
+        if time.monotonic() > end:
+            raise RuntimeError("no simulation found; is ROS_DOMAIN_ID the one it runs with?")
+        time.sleep(0.05)
+    there = scene.things()
+
+    def free(stem):
+        return next(n for n in (stem, *(f"{stem}_{i}" for i in range(2, 1000))) if n not in there)
+
+    if args.todo == "add":
+        name = args.name or free(args.kind)
+        scene.add(name, args.kind, args.size, args.x, args.y, args.z, math.radians(args.yaw))
+        print(f"{name} stands at {args.x}, {args.y}")
+    elif args.todo == "walk":
+        if len(args.points) < 4 or len(args.points) % 2:
+            ap.error("give two points or more, each as X Y")
+        name = args.name or free("somebody")
+        scene.walk(name, list(zip(args.points[::2], args.points[1::2])), args.speed)
+        print(f"{name} is walking")
+    elif args.todo == "list":
+        for name, (x, y, yaw) in sorted(there.items()):
+            print(f"{name:<20} {x:7.2f} {y:7.2f} {math.degrees(yaw):6.0f} deg")
+        if not there:
+            print("nothing has been added")
+    elif args.todo == "remove":
+        for name in there if args.all else args.names:
+            scene.remove(name)
+            print(f"{name} is gone")
+    elif args.todo == "push":
+        scene.push_robot(args.forward, args.left, math.radians(args.turn))
+    else:
+        scene.lidar(args.state == "on")
+
+
+if __name__ == "__main__":
+    code = 0
+    try:
+        main()
+    except (RuntimeError, ValueError) as problem:
+        print(problem, file=sys.stderr)
+        code = 1
+    except SystemExit as stop:          # a mistyped command, or --help
+        code = stop.code or 0
+    sys.stdout.flush()
+    os._exit(code)      # at once, although the node still runs in the background

@@ -6,9 +6,11 @@
     ros2 run hotel_gazebo check_robot sensors --out DIR   LiDAR against the floor plan, a low box, a door tag, no self-view
     ros2 run hotel_gazebo check_robot rest --out DIR      a minute standing still at the dock
     ros2 run hotel_gazebo check_robot limits --out DIR    hard stops, lost commands, touching a wall, charging contacts
+    ros2 run hotel_gazebo check_robot scene --out DIR     obstacles, a walking stand-in, a shove, an unplugged LiDAR
 
 It starts the plain world itself and stops it afterwards. Exit code 0 means every line passed. Add --attach to use a
-simulation that is already running; then /odom is compared too, if somebody publishes it.
+simulation that is already running; then /odom is compared too, if somebody publishes it. The limits of 2 % and 2
+degrees are for /odom. Wheels alone are expected to be worse, so their errors are only reported.
 """
 import argparse
 import json
@@ -145,17 +147,23 @@ class Report:
     def __init__(self, out, name):
         self.out, self.name, self.rows, self.data = out, name, [], {}
 
+    def note(self, what, detail):
+        """A number worth knowing that has no limit of its own."""
+        self.rows.append((None, what, detail))
+        print(f"info  {what:<44} {detail}", flush=True)
+
     def line(self, what, ok, detail):
         self.rows.append((bool(ok), what, detail))
         print(f"{'ok  ' if ok else 'FAIL'}  {what:<44} {detail}", flush=True)
 
     def finish(self):
-        good = all(r[0] for r in self.rows)
-        text = [f"{'ok  ' if ok else 'FAIL'}  {what:<44} {detail}" for ok, what, detail in self.rows]
+        judged = [r for r in self.rows if r[0] is not None]
+        good = all(r[0] for r in judged)
+        text = [f"{ {True: 'ok  ', False: 'FAIL', None: 'info'}[ok]}  {what:<44} {detail}" for ok, what, detail in self.rows]
         (self.out / f"{self.name}.txt").write_text("\n".join(text) + "\n")
         self.data["checks"] = [{"ok": r[0], "what": r[1], "detail": r[2]} for r in self.rows]
         (self.out / f"{self.name}.json").write_text(json.dumps(self.data, indent=1))
-        print(f"{sum(r[0] for r in self.rows)} of {len(self.rows)} passed, written to {self.out}", flush=True)
+        print(f"{sum(r[0] for r in judged)} of {len(judged)} passed, written to {self.out}", flush=True)
         return good
 
 
@@ -210,8 +218,11 @@ def check_drive(bot, rep, args):
             e = paths["straight"][topic][-1]
             off = math.hypot(e[1] - true[-1, 1], e[2] - true[-1, 2])
             head = math.degrees(e[3] - true[-1, 3])
-            rep.line(f"{topic} after the straight", off / length < 0.02 and abs(head) < 2,
-                     f"position off {1000 * off:.1f} mm ({100 * off / length:.2f} %), heading off {head:+.3f} deg")
+            detail = f"position off {1000 * off:.1f} mm ({100 * off / length:.2f} %), heading off {head:+.3f} deg"
+            if topic == "/odom":
+                rep.line(f"{topic} after the straight", off / length < 0.02 and abs(head) < 2, detail)
+            else:
+                rep.note(f"{topic} after the straight", detail)
     rep.line("drives straight", abs(true[-1, 2]) < 0.05, f"{1000 * true[-1, 2]:+.1f} mm sideways, {math.degrees(true[-1, 3]):+.3f} deg")
 
     for name, angle in (("left turn", math.tau), ("right turn", -math.tau)):
@@ -222,8 +233,11 @@ def check_drive(bot, rep, args):
                 e = paths[name][topic][-1]
                 head = math.degrees(e[3] - true[-1, 3])
                 off = math.hypot(e[1] - true[-1, 1], e[2] - true[-1, 2])
-                rep.line(f"{topic} after 360 deg, {name}", abs(head) < 2,
-                         f"really turned {math.degrees(true[-1, 3]):+.2f} deg, heading off {head:+.3f} deg, position off {1000 * off:.1f} mm")
+                detail = f"really turned {math.degrees(true[-1, 3]):+.2f} deg, heading off {head:+.3f} deg, position off {1000 * off:.1f} mm"
+                if topic == "/odom":
+                    rep.line(f"{topic} after 360 deg, {name}", abs(head) < 2, detail)
+                else:
+                    rep.note(f"{topic} after 360 deg, {name}", detail)
         g = math.degrees(paths[name]["gyro"] - true[-1, 3])
         rep.line(f"gyro alone, {name}", abs(g) < 2, f"heading off {g:+.3f} deg")
         moved = 1000 * np.hypot(true[:, 1], true[:, 2]).max()
@@ -583,8 +597,142 @@ def check_limits(bot, rep, args):
     rep.line("the body meets the wall where it stands", abs(gap) < 0.005, f"front {1000 * gap:+.1f} mm from the wall line")
 
 
+# ------------------------------------------------------------------------------------------- things in the robot's way
+
+def check_scene(bot, rep, args):
+    from hotel_gazebo.scene import PERSON_RADIUS, SIZES, Scene
+    bot.listen("/scan", LaserScan, qos_profile_sensor_data)
+    bot.listen("/ground_truth/things", TFMessage, 100)
+    bot.listen("/ground_truth/contacts", Contacts)
+    scene = Scene(bot)
+    bot.wait_for("/scan", 2)
+
+    def track(name):
+        """Every true position heard for a thing: time, x, y, yaw, height"""
+        return np.array([(seconds(t.header.stamp), t.transform.translation.x, t.transform.translation.y, angles(t.transform.rotation)[2], t.transform.translation.z)
+                         for _, m in list(bot.log["/ground_truth/things"]) for t in m.transforms if t.child_frame_id == name])
+
+    def ahead(half_angle=2.0):
+        """What a fresh scan measures straight ahead, the median of a few rays"""
+        bot.wait(0.12)
+        r = np.array(bot.wait_for("/scan", 1)[0].ranges)
+        k = int(half_angle / 0.5)
+        return float(np.median(r[360 - k:360 + k + 1]))
+
+    # Every kind, 2 m ahead: how long it takes, and whether the LiDAR finds its front where it should be
+    late, off, missing = [], [], []
+    for kind, size in SIZES.items():
+        x, y, _ = bot.truth()
+        t = bot.now
+        scene.add(kind, kind, size, x + 2.0 + size[0] / 2, y, 0.45 if kind == "card" else 0.0, 0.0)
+        late.append(bot.now - t)
+        bot.wait(0.1)
+        seen = track(kind)
+        if len(seen) == 0 or math.hypot(seen[0, 1] - x - 2.0 - size[0] / 2, seen[0, 2] - y) > 0.001 or seen[0, 0] - t > 0.2:
+            missing.append(kind)
+        tall = size[2] + (0.45 if kind == "card" else 0) > ROBOT["lidar_height"]
+        r = ahead()
+        if tall:
+            off.append(abs(r - 2.0))
+        elif r < 2.5:
+            missing.append(f"{kind} seen by the LiDAR")
+        t = bot.now
+        scene.remove(kind)
+        late.append(bot.now - t)
+    rep.line("things come and go quickly", max(late) <= 0.2, f"slowest call {max(late):.3f} s simulated, {len(late)} calls")
+    rep.line("true position from the first moment", not missing, "all six kinds within 1 mm" if not missing else f"wrong: {missing}")
+    rep.line("LiDAR finds their fronts", max(off) < 0.03, f"within {1000 * max(off):.0f} mm at 2 m; suitcase and low box stay below it")
+    bot.wait(0.3)
+    end = {k: track(k)[-1, 0] for k in SIZES}
+    rep.line("silent after removal", bot.now - max(end.values()) > 0.15, f"last word {bot.now - max(end.values()):.2f} s ago")
+
+    # Somebody walks past: a corner in the path, then standing still
+    x, y, _ = bot.truth()
+    path, speed = [(x + 6.0, y - 0.5), (x + 3.0, y - 0.5), (x + 3.0, y)], 0.8
+    t = bot.now
+    scene.walk("somebody", path, speed)
+    bot.wait(1.0)
+    scene.add("crowd", "box", SIZES["box"], x - 2, y + 0.5, 0, 0)          # a second thing at the same time
+    bot.wait(4.5)
+    w = track("somebody")
+    begin = w[0, 0]
+    walked = np.minimum(speed * (w[:, 0] - begin), 3.5)
+    plan = np.where(walked[:, None] < 3.0, np.column_stack([path[0][0] - walked, np.full(len(walked), path[0][1])]),
+                    np.column_stack([np.full(len(walked), path[1][0]), path[1][1] + walked - 3.0]))
+    miss = np.hypot(*(w[:, 1:3] - plan).T)
+    rep.line("walks its path at its speed", miss.max() < 0.02, f"never more than {1000 * miss.max():.0f} mm from where it should be, first heard {begin - t:.3f} s after the call")
+    rep.line("/ground_truth/things rate", np.diff(w[:, 0]).max() <= 0.0501, f"{(len(w) - 1) / (w[-1, 0] - w[0, 0]):.1f} Hz, longest gap {1000 * np.diff(w[:, 0]).max():.0f} ms")
+    r = ahead()
+    rep.line("LiDAR sees the walker where it is", abs(r - 3.0 + PERSON_RADIUS) < 0.04, f"{r:.3f} m, expected {3.0 - PERSON_RADIUS:.3f} m")
+    rep.line("faces the way it goes", abs(turn(w[len(w) // 4, 3] - math.pi)) < 0.01 and abs(turn(w[-1, 3] - math.pi / 2)) < 0.01,
+             f"{math.degrees(w[len(w) // 4, 3]):.0f}, then {math.degrees(w[-1, 3]):.0f} deg")
+    newcomer = Scene(bot)
+    try:
+        newcomer.add("crowd", "box", SIZES["box"], x - 4, y, 0, 0)
+        refused = False
+    except ValueError:
+        refused = True
+    there = newcomer.things()
+    rep.line("a program just started knows what is there", refused and set(there) == {"somebody", "crowd"} and abs(there["crowd"][0] - x + 2) < 0.001,
+             f"sees {sorted(there)}, second crowd {'refused' if refused else 'NOT refused'}")
+    scene.remove("somebody")
+    scene.remove("crowd")
+
+    # A shove to the left, at speed
+    end = bot.now + 1.5
+    while bot.now < end:
+        bot.drive(0.5, 0)
+        bot.wait(0.05)
+    x0, y0, _ = bot.truth()
+    o0, t = bot.wheels(), bot.now
+    scene.push_robot(0.0, 0.5, 0.0)
+    took = bot.now - t
+    bot.drive(0.5, 0)
+    bot.wait(0.5)
+    x1, y1, _ = bot.truth()
+    o1 = bot.wheels()
+    bot.drive(0, 0)
+    rep.line("a shove moves Wren but not its wheels", abs(y1 - y0 - 0.5) < 0.01 and math.hypot(o1[0] - o0[0], o1[1] - o0[1]) < 0.5 and x1 > x0 + 0.1,
+             f"{y1 - y0:+.3f} m sideways in {took:.3f} s, drove on {x1 - x0:.2f} m, wheels noticed {math.hypot(o1[0] - o0[0], o1[1] - o0[1]):.2f} m")
+    bot.wait(1.5)
+
+    # The LiDAR, unplugged for two seconds
+    scene.lidar(False)
+    bot.wait(0.15)
+    n = len(bot.log["/scan"])
+    bot.wait(2.0)
+    quiet = len(bot.log["/scan"]) - n
+    scene.lidar(True)
+    bot.wait(1.0)
+    back = len(bot.log["/scan"]) - n - quiet
+    rep.line("LiDAR unplugged and back", quiet == 0 and back >= 9, f"{quiet} scans in 2 s without it, {back} in the first second after")
+
+    # Touching: Wren drives into a box, and a walker walks into Wren
+    x, y, _ = bot.truth()
+    scene.add("wall_of_box", "box", SIZES["box"], x + ROBOT["length"] / 2 + 0.3 + 0.2, y, 0, 0)
+    n = len(bot.log["/ground_truth/contacts"])
+    end = bot.now + 3.0
+    while bot.now < end:
+        bot.drive(0.2, 0)
+        bot.wait(0.05)
+    bot.drive(0, 0)
+    bot.wait(0.3)
+    named = {c.collision2.name for _, m in bot.log["/ground_truth/contacts"][n:] for c in m.contacts} | {c.collision1.name for _, m in bot.log["/ground_truth/contacts"][n:] for c in m.contacts}
+    gone = track("wall_of_box")
+    rep.line("a box can be touched and not pushed", any("wall_of_box" in k for k in named) and np.ptp(gone[:, 1]) < 0.001, f"box moved {1000 * np.ptp(gone[:, 1]):.1f} mm, contacts name {sorted(k for k in named if 'wren' not in k)}")
+    scene.remove("wall_of_box")
+    bot.place(12.0, 0.0, 0.0)
+    n = len(bot.log["/ground_truth/contacts"])
+    scene.walk("clumsy", [(14.0, 0.0), (12.4, 0.0)], 1.0)
+    bot.wait(2.5)
+    hit = any("clumsy" in c.collision1.name + c.collision2.name for _, m in bot.log["/ground_truth/contacts"][n:] for c in m.contacts)
+    x1 = bot.truth()[0]
+    rep.line("walking into Wren is a contact", hit, f"{'reported' if hit else 'not reported'}, Wren was pushed {1000 * (12.0 - x1):.0f} mm")
+    scene.remove("clumsy")
+
+
 CHECKS = {"drive": (check_drive, "1.7 0 0"), "topics": (check_topics, "12 0 0"), "sensors": (check_sensors, "12 0 0"),
-          "rest": (check_rest, ""), "limits": (check_limits, "")}
+          "rest": (check_rest, ""), "limits": (check_limits, ""), "scene": (check_scene, "12 0 0")}
 
 
 def main():
