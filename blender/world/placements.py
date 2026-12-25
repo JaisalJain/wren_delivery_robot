@@ -3,7 +3,7 @@ import math
 
 from mathutils import Matrix
 
-from design import CEILING, CFG, PLAN, PLASTER_D, PROPS, RECESS_HEAD
+from design import CEILING, CFG, DOOR_FORWARD, PLAN, PLASTER_D, PROPS, RECESS_HEAD
 from shell import DEPTH, wall_name
 
 SOLIDS = {b["name"]: b for b in PLAN["solids"]}
@@ -38,14 +38,14 @@ def everything(sh):
             for n, r in ROOMS.items():
                 e = edges[r["wall"]]
                 if "door" in at:
-                    m = _on_wall(e, e.along(r["center"]), 0, d=-DEPTH)
+                    m = _on_wall(e, e.along(r["center"]), 0, d=-DEPTH + (0 if r["open"] else DOOR_FORWARD))
                 else:
                     m = _on_wall(e, e.along(r["center"] + CFG["tags"]["offset_from_door"]), at.get("z", CFG["tags"]["height"]), at.get("on"))
                 yield out(p, m, p["id"].replace("*", str(n)), str(n) if "door" in at else None, room=n)
         elif "door" in at:
             r = next(d for d in CFG["service_doors"] if d["name"] == at["door"])
             e = edges[r["wall"]]
-            yield out(p, _on_wall(e, e.along(r["center"]), 0, d=-DEPTH))
+            yield out(p, _on_wall(e, e.along(r["center"]), 0, d=-DEPTH + DOOR_FORWARD))
         elif "wall" in at and at["wall"].startswith("room_"):
             continue                                    # curtains of the bedrooms: placed with the bedrooms
         elif "wall" in at:

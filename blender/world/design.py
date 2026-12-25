@@ -54,6 +54,7 @@ CASING_W = 0.060
 CASING = [(0.0000, -0.0060), (0.0004, -0.0035), (0.0017, -0.0014), (0.0040, 0.0000), (0.0360, 0.0000), (0.0378, -0.0008),
           (0.0388, -0.0030), (0.0420, -0.0030), (0.0430, -0.0010), (0.0445, 0.0000), (0.0560, 0.0000), (0.0584, -0.0010),
           (0.0596, -0.0030), (0.0600, -0.0060), (0.0600, -0.0140)]
+DOOR_FORWARD = 0.023        # closed doors: frame this far in front of the layout's line, deepest panel as far behind it, so the LiDAR's map stays true
 RECESS_HEAD = JOINS["door"]["frame"]["z"][1]
 
 # ---- ceiling

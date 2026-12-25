@@ -13,7 +13,7 @@ import bpy
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from design import PLAN, PROPS  # noqa: E402
+from design import CFG, PLAN, PROPS  # noqa: E402
 
 SKIP = ("Wren", "view", "tag_", "light_", "runner", "skyline")
 
@@ -42,6 +42,38 @@ def outside(p, boxes):
         dy = np.maximum(np.maximum(b["y0"] - p[:, 1], p[:, 1] - b["y1"]), 0)
         d = np.minimum(d, np.hypot(dx, dy))
     return d
+
+
+def behind(z, boxes, allow):
+    """Looks straight at every open side of every box, as the LiDAR would, and measures where the first surface is."""
+    scene, dg, rows = bpy.context.scene, bpy.context.evaluated_depsgraph_get(), []
+    hide = [o for o in scene.objects if o.name.startswith(SKIP)]
+    for o in hide:
+        o.hide_viewport = True
+    dg = bpy.context.evaluated_depsgraph_get()
+    inside = lambda x, y: any(b["x0"] <= x <= b["x1"] and b["y0"] <= y <= b["y1"] for b in boxes)
+    for b in boxes:
+        gaps = []
+        for side, (nx, ny) in {"west": (-1, 0), "east": (1, 0), "south": (0, -1), "north": (0, 1)}.items():
+            along = (b["y0"], b["y1"]) if nx else (b["x0"], b["x1"])
+            for t in np.arange(along[0] + .02, along[1] - .02, .02):
+                x, y = (b["x1"] if nx > 0 else b["x0"], t) if nx else (t, b["y1"] if ny > 0 else b["y0"])
+                if any(inside(x + nx * k, y + ny * k) for k in (.02, .1, .2, .3)) or not in_rooms(x + nx * .45, y + ny * .45):
+                    continue
+                hit, at, *_ = scene.ray_cast(dg, (x + nx * .3, y + ny * .3, z), (-nx, -ny, 0), distance=1.5)
+                gaps.append(((x - at[0]) * nx + (y - at[1]) * ny) if hit else 9.0)
+        if gaps:
+            g = np.array(gaps)
+            rows.append((b["name"], len(g), float(np.median(g)), float(g.max()), float(g.min()), float((np.abs(g) > allow).mean())))
+    for o in hide:
+        o.hide_viewport = False
+    return rows
+
+
+def in_rooms(x, y):
+    """Where Wren can see: lobby, corridor, wing and the window seat."""
+    c = CFG["building"]
+    return any(r["x"][0] <= x <= r["x"][1] and r["y"][0] <= y <= r["y"][1] for r in (c["lobby"], c["corridor"], c["wing"], c["alcove"]))
 
 
 def main():
@@ -83,6 +115,15 @@ def main():
             bad += 1
             line += "   <-- more than allowed"
         print(line)
+    print("seen straight on, mm behind the box (minus: in front):")
+    empty = []
+    for name, n, mid, most, least, share in behind(z, walls + list(solids.values()), a.allow):
+        if mid > 1:
+            empty.append(name)
+        elif share > 0:
+            bad += share > .02
+            print(f"  {name:22s} middle {mid * 1000:4.0f}  from {least * 1000:5.0f} to {most * 1000:5.0f}  {share:4.0%} of {n} out of line")
+    print("nothing to see there:", ", ".join(empty) or "none")
     print("boxes that nothing fills yet:", ", ".join(sorted(set(solids) - met)) or "none")
     print(f"{bad} objects out of line by more than {a.allow * 1000:.0f} mm")
     if bad and a.strict:
