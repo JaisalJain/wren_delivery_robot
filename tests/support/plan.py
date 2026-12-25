@@ -30,6 +30,7 @@ CAREFUL_TURNING = 0.6         # facing a tag panel, or docking
 SLOW_DISTANCE, SLOW_SPEED = 1.2, 0.3
 STOP_DISTANCE = 0.35
 PERSON_DISTANCE = 0.30        # body to body, while the robot moves
+PANEL_DISTANCE = 1.2, 2.0     # free space left to someone who stands at the tag panel, body to body
 REVERSING = 0.15
 LIDAR_SILENCE = 0.5
 ARRIVAL_DISTANCE, ARRIVAL_ANGLE = 0.05, 3.0     # metres, degrees

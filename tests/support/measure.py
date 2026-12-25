@@ -201,6 +201,15 @@ def keeping_distance(run):
     return checks
 
 
+def waiting_for(run, name, start, end):
+    """Free space left to someone who stands at the tag panel, body to body, at every moment that the robot waits for them."""
+    p = _samples(run)
+    gap = thing_distance(run, name, p)[(p[:, 0] >= start) & (p[:, 0] <= end)]
+    least, most = (gap.min(), gap.max()) if len(gap) else (0, math.inf)
+    return [at_least(f"least free space to {name} while waiting for them", least, plan.PANEL_DISTANCE[0], "m"),
+            at_most(f"most free space to {name} while waiting for them", most, plan.PANEL_DISTANCE[1], "m")]
+
+
 def looking_ahead(run):
     """Slows down for anything ahead within 1.2 m, and never keeps driving at something within 0.35 m."""
     p = _samples(run)

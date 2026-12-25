@@ -149,6 +149,21 @@ def test_a_person_who_walks_into_a_standing_robot_is_noted_but_not_held_against_
     assert any("while standing" in c.name and c.measured <= 0 and "walked into" in c.note for c in measure.keeping_distance(run))
 
 
+@pytest.mark.parametrize("free, said", [(1.15, "least"), (1.25, None), (1.95, None), (2.05, "most")])
+def test_waiting_too_near_or_too_far_from_someone_at_the_panel_is_noticed(free, said):
+    drive = inv.Drive(12.0, 0.0, 0.0).straight(2.0, careful=False)
+    stopped, x = drive.now[0], drive.now[1]
+    end = drive.wait(20).now[0]
+    guest = inv.walker([[0, x + plan.ROBOT["length"] / 2 + free, 0, 0]])
+    guest["track"][0][1] += guest["radius"]
+    run = inv.finish(drive, things={"guest": guest})
+    found = failed(measure.waiting_for(run, "guest", stopped, end))
+    assert found == ({f"{said} free space to guest while waiting for them"} if said else set())
+    creeping = inv.finish(inv.Drive(*drive.now[1:], t=end).straight(1.0, speed=0.2, careful=False), things={"guest": guest})
+    assert noticed(measure.waiting_for(creeping, "guest", end, creeping.pose[-1, 0]), "least"), "driving nearer while waiting"
+    assert len(failed(measure.waiting_for(run, "guest", end + 10, end + 20))) == 2, "nothing recorded proves nothing"
+
+
 def test_stopping_too_late_in_front_of_a_person_is_noticed():
     """It stands when they touch, but it was still driving half a second before."""
     drive = inv.Drive(9.0, -0.4, 0).straight(3.0, speed=0.29)

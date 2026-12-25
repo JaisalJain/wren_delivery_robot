@@ -272,16 +272,18 @@ def test_someone_stands_at_the_tag_panel(hotel, report, keep, leaves):
     hotel.scene.walk("guest", [(tag["x"] + 0.02, y), (tag["x"], y)])
     hotel.send(order)
     hotel.until_state("TRAVELLING")
-    standing(hotel)                               # how far away it waits is its own choice
-    report.add(measure.noted("waits this far from them, centre to centre, m", math.dist(r.pose[:2], (tag["x"], y))))
+    waits = standing(hotel) - 2                   # it had stood still for 2 s by then
     if leaves:
         r.wait(20)
+        gone = r.now
         hotel.scene.remove("guest")
     end = hotel.until_status(room, "arrived", "needs_staff", within=TRIP * 3)
     report.add(exactly("the order", end["status"], "arrived" if leaves else "needs_staff"))
     if end["status"] == "arrived":
         hotel.collect(room, order)
     hotel.until_now("DOCKED", within=TRIP * 2)
+    run = hotel.recording()
+    report.add(measure.waiting_for(run, "guest", waits, gone if leaves else began(run, "RETURNING")))
     finish(hotel, report, keep)
 
 
