@@ -119,7 +119,7 @@ Green to the edges, the ochre line inset, one sentence, what is on the shelf, th
   help, the slip turns rust and the main button becomes **Try docking again**.
 - With nothing to do there is no slip at all, only a line on the paper. A slip on the counter means work.
 - While Wren is out, the slip shows the next order, so that it can be made ready.
-- There is never more than one filled button. Everything else is underlined text. Cancelling takes one tap, and the same place then offers to order the same again.
+- There is never more than one filled button. Everything else is underlined text. Cancelling asks once more, in the same place.
 - Where Wren is, is told in the delivery service's own words, because it also knows about blocked ways and unreadable tags.
 - Room numbers are the key to everything, so they are the biggest thing in every list.
 - In portrait the slip lies across the top, with the items beside the number.
