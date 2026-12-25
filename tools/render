@@ -12,19 +12,21 @@ blend=()
 [ -f "$1" ] || { sed -n '2,9p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 script="$1"; shift
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"; mkdir -p "$root/generated"
+# Shared by every copy of this project on the computer, because they share the graphics card.
+locks="/tmp/hotel_delivery_$(id -u)"; mkdir -p -m 700 "$locks"
 # Order matters: a render slot first, then the machine. Queued renders then never hold up a quiet run.
 # A render started inside tools/simrun already belongs to that run, so it takes neither.
 if [ -z "$HOTEL_SIMRUN" ]; then
   slot=; said=
   while [ -z "$slot" ]; do
     for i in $(seq 1 "${RENDER_SLOTS:-3}"); do
-      exec {fd}>"$root/generated/.render_$i"
+      exec {fd}>"$locks/render_$i"
       if flock -n "$fd"; then slot=$i; break; fi
       exec {fd}>&-
     done
     [ -n "$slot" ] || { [ -n "$said" ] || echo "render: waiting for a free render slot"; said=1; sleep 2; }
   done
-  exec 7>"$root/generated/.queue.lock" 8>"$root/generated/.machine.lock"
+  exec 7>"$locks/queue" 8>"$locks/machine"
   flock -n 7 || { echo "render: waiting for a quiet run to finish"; until flock -n 7; do sleep 1; done; }
   until flock -n -s 8; do sleep 1; done; exec 7>&-
   free_mb() { nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | head -1; }

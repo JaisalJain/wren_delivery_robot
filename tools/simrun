@@ -31,6 +31,8 @@ fi
 [ -z "$HOTEL_SIMRUN" ] || { echo "simrun: already inside a run; start the command directly" >&2; exit 2; }
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 mkdir -p "$root/logs" "$root/generated"
+# Shared by every copy of this project on the computer, or two copies would use the same ROS domain at the same time.
+locks="/tmp/hotel_delivery_$(id -u)"; mkdir -p -m 700 "$locks"
 
 in_partition() { grep -lsz "^GZ_PARTITION=$1\$" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3; }
 
@@ -45,12 +47,12 @@ done
 
 # Taken first, so a waiting full-quality run does not hold up a quiet one.
 if [ "$full" = 1 ]; then
-  exec 9>"$root/generated/.full_sim.lock"
+  exec 9>"$locks/full_sim"
   flock -n 9 || { echo "simrun $name: waiting for the other full-quality run to finish"; until flock -n 9; do sleep 1; done; }
 fi
 
 # Everyone shares the machine; a quiet run has it alone. The queue lock stops newcomers overtaking a waiting quiet run.
-exec 7>"$root/generated/.queue.lock" 8>"$root/generated/.machine.lock"
+exec 7>"$locks/queue" 8>"$locks/machine"
 flock -n 7 || { echo "simrun $name: waiting for its turn"; until flock -n 7; do sleep 1; done; }
 if [ "$quiet" = 1 ]; then flock -n 8 || { echo "simrun $name: waiting for the machine to be quiet"; until flock -n 8; do sleep 1; done; }; else until flock -n -s 8; do sleep 1; done; fi
 flock -u 7; exec 7>&-
@@ -58,7 +60,7 @@ flock -u 7; exec 7>&-
 # One slot per run, held until this script ends. It picks the ROS domain (40 to 69), web port and data folder.
 slot=
 for i in $(seq 0 29); do
-  exec {fd}>"$root/generated/.slot_$i"
+  exec {fd}>"$locks/slot_$i"
   if flock -n "$fd"; then slot=$i; break; fi
   exec {fd}>&-
 done
