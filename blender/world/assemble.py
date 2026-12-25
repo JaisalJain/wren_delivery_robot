@@ -132,7 +132,7 @@ def wren(scene, room=104):
 def tags(scene):
     """The printed tags on their panels, for pictures. Gazebo's world file brings its own."""
     size = PLAN["tag_size"] * 10 / 8            # the picture is ten cells wide, the black square eight
-    for n, r in PLAN["rooms"].items():
+    for n, r in [*PLAN["rooms"].items(), ("dock", PLAN["dock"])]:
         t = r["tag"]
         m = bpy.data.materials.new(f"tag_{n}")
         if m.node_tree is None:
