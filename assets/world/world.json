@@ -1,0 +1,2694 @@
+{
+ "ambient": [
+  0.045,
+  0.034,
+  0.02
+ ],
+ "background": [
+  0.02,
+  0.03,
+  0.06
+ ],
+ "tag_glow": [
+  0.55,
+  0.51,
+  0.44
+ ],
+ "visuals": [
+  {
+   "name": "corridor__art_landscape_1",
+   "mesh": "assets/world/corridor__art_landscape_1.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_landscape_1.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__art_landscape_2",
+   "mesh": "assets/world/corridor__art_landscape_2.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_landscape_2.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__art_mount",
+   "mesh": "assets/world/corridor__art_mount.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 96,
+   "colour_map": "assets/props/art_frames/textures/mount_albedo.jpg",
+   "normal_map": "assets/props/art_frames/textures/mount_normal.jpg",
+   "roughness_map": "assets/props/art_frames/textures/mount_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__art_portrait_1",
+   "mesh": "assets/world/corridor__art_portrait_1.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_portrait_1.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__art_portrait_2",
+   "mesh": "assets/world/corridor__art_portrait_2.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_portrait_2.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__art_portrait_3",
+   "mesh": "assets/world/corridor__art_portrait_3.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_portrait_3.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__art_portrait_4",
+   "mesh": "assets/world/corridor__art_portrait_4.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_portrait_4.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__brass_aged",
+   "mesh": "assets/world/corridor__brass_aged.glb",
+   "zone": "corridor",
+   "kind": "metal",
+   "triangles": 14760,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "corridor__brass_aged_by_lamp",
+   "mesh": "assets/world/corridor__brass_aged_by_lamp.glb",
+   "zone": "corridor",
+   "kind": "metal",
+   "triangles": 17900,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "corridor__brass_aged_lit",
+   "mesh": "assets/world/corridor__brass_aged_lit.glb",
+   "zone": "corridor",
+   "kind": "brass",
+   "triangles": 65534,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 0.5,
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "corridor__brass_aged_lit_hinges",
+   "mesh": "assets/world/corridor__brass_aged_lit_hinges.glb",
+   "zone": "corridor",
+   "kind": "brass",
+   "triangles": 3164,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 0.5,
+   "colour": [
+    0.25,
+    0.25,
+    0.25
+   ],
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "corridor__brass_edge",
+   "mesh": "assets/world/corridor__brass_edge.glb",
+   "zone": "corridor",
+   "kind": "metal",
+   "triangles": 7388,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "corridor__brass_edge_by_lamp",
+   "mesh": "assets/world/corridor__brass_edge_by_lamp.glb",
+   "zone": "corridor",
+   "kind": "metal",
+   "triangles": 7920,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "corridor__brass_edge_lit",
+   "mesh": "assets/world/corridor__brass_edge_lit.glb",
+   "zone": "corridor",
+   "kind": "brass",
+   "triangles": 3672,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 0.5,
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "corridor__door_enamel",
+   "mesh": "assets/world/corridor__door_enamel.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2762,
+   "colour": [
+    0.012,
+    0.009,
+    0.007
+   ],
+   "roughness": 0.42,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "corridor__door_glass",
+   "mesh": "assets/world/corridor__door_glass.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2744,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.07,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__door_ink",
+   "mesh": "assets/world/corridor__door_ink.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 420,
+   "colour": [
+    0.62,
+    0.55,
+    0.44
+   ],
+   "roughness": 0.55,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__fabric_runner_end",
+   "mesh": "assets/world/corridor__fabric_runner_end.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 728,
+   "colour_map": "assets/props/materials_fabric/textures/gazebo/runner_end_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/gazebo/runner_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/gazebo/runner_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__fabric_runner_strip",
+   "mesh": "assets/world/corridor__fabric_runner_strip.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 936,
+   "colour_map": "assets/props/materials_fabric/textures/gazebo/runner_strip_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/gazebo/runner_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/gazebo/runner_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__fitting_dark",
+   "mesh": "assets/world/corridor__fitting_dark.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 8884,
+   "colour": [
+    0.012,
+    0.0105,
+    0.009
+   ],
+   "roughness": 0.6,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__gilt_worn",
+   "mesh": "assets/world/corridor__gilt_worn.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 192,
+   "colour_map": "assets/props/art_frames/textures/gilt_albedo.jpg",
+   "normal_map": "assets/props/art_frames/textures/gilt_normal.jpg",
+   "roughness_map": "assets/props/art_frames/textures/gilt_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__glow_art_lens",
+   "mesh": "assets/world/corridor__glow_art_lens.glb",
+   "zone": "corridor",
+   "kind": "glow",
+   "triangles": 4,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow": [
+    0.9776,
+    0.985,
+    0.9462
+   ]
+  },
+  {
+   "name": "corridor__glow_bulb_live",
+   "mesh": "assets/world/corridor__glow_bulb_live.glb",
+   "zone": "corridor",
+   "kind": "glow",
+   "triangles": 2268,
+   "colour": [
+    0.5,
+    0.45,
+    0.38
+   ],
+   "roughness": 0.4,
+   "metal": 0.0,
+   "glow": [
+    0.8696,
+    0.9936,
+    1.0
+   ]
+  },
+  {
+   "name": "corridor__glow_exit",
+   "mesh": "assets/world/corridor__glow_exit.glb",
+   "zone": "corridor",
+   "kind": "glow",
+   "triangles": 4,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow_map": "assets/props/recessed_spot/textures/exit_glow.png",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "corridor__glow_lamp_shade_live",
+   "mesh": "assets/world/corridor__glow_lamp_shade_live.glb",
+   "zone": "corridor",
+   "kind": "glow",
+   "triangles": 2880,
+   "colour_map": "assets/props/lamps/textures/shades_albedo.jpg",
+   "normal_map": "assets/props/lamps/textures/shades_normal.jpg",
+   "roughness_map": "assets/props/lamps/textures/shades_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow_map": "assets/props/lamps/textures/shades_glow.jpg",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "corridor__glow_shade_live",
+   "mesh": "assets/world/corridor__glow_shade_live.glb",
+   "zone": "corridor",
+   "kind": "glow",
+   "triangles": 13824,
+   "colour_map": "assets/props/sconce/textures/shade_albedo.jpg",
+   "normal_map": "assets/props/sconce/textures/shade_normal.jpg",
+   "roughness_map": "assets/props/sconce/textures/shade_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow_map": "assets/props/sconce/textures/shade_glow.jpg",
+   "glow": [
+    0.8,
+    0.82,
+    0.8
+   ]
+  },
+  {
+   "name": "corridor__glow_spot_lens",
+   "mesh": "assets/world/corridor__glow_spot_lens.glb",
+   "zone": "corridor",
+   "kind": "glow",
+   "triangles": 418,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow_map": "assets/props/recessed_spot/textures/spot_lens_glow.png",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "corridor__glow_tag_lens",
+   "mesh": "assets/world/corridor__glow_tag_lens.glb",
+   "zone": "corridor",
+   "kind": "glow",
+   "triangles": 12,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow": [
+    0.9776,
+    0.985,
+    0.9462
+   ]
+  },
+  {
+   "name": "corridor__grout",
+   "mesh": "assets/world/corridor__grout.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 2,
+   "colour": [
+    0.36,
+    0.31,
+    0.24
+   ],
+   "roughness": 0.95,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__lacquer_ivory",
+   "mesh": "assets/world/corridor__lacquer_ivory.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 4582,
+   "colour_map": "assets/props/materials_hard/textures/lacquer_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/lacquer_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/lacquer_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "corridor__lamp_flex",
+   "mesh": "assets/world/corridor__lamp_flex.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 480,
+   "colour": [
+    0.045,
+    0.03,
+    0.018
+   ],
+   "roughness": 0.65,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__light_cove",
+   "mesh": "assets/world/corridor__light_cove.glb",
+   "zone": "corridor",
+   "kind": "glow",
+   "triangles": 48,
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "corridor__marble_green_bookmatch",
+   "mesh": "assets/world/corridor__marble_green_bookmatch.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 516,
+   "colour_map": "assets/props/materials_hard/textures/marble_green_bookmatch_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/marble_green_bookmatch_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/marble_green_bookmatch_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "corridor__plaster_ivory",
+   "mesh": "assets/world/corridor__plaster_ivory.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 3120,
+   "colour_map": "assets/props/materials_hard/textures/plaster_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/plaster_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/plaster_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__rubber_black",
+   "mesh": "assets/world/corridor__rubber_black.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 298,
+   "colour_map": "assets/props/materials_hard/textures/rubber_black_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/rubber_black_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/rubber_black_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__tag_print",
+   "mesh": "assets/world/corridor__tag_print.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 108,
+   "colour_map": "assets/props/tag_panel/textures/tag_print_albedo.jpg",
+   "normal_map": "assets/props/tag_panel/textures/tag_print_normal.jpg",
+   "roughness_map": "assets/props/tag_panel/textures/tag_print_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__travertine_plain",
+   "mesh": "assets/world/corridor__travertine_plain.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 5148,
+   "colour_map": "assets/props/materials_hard/textures/travertine_plain_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/travertine_plain_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/travertine_plain_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "corridor__void",
+   "mesh": "assets/world/corridor__void.glb",
+   "zone": "corridor",
+   "kind": "plain",
+   "triangles": 150,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0
+  },
+  {
+   "name": "corridor__walnut_flute",
+   "mesh": "assets/world/corridor__walnut_flute.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 11370,
+   "colour_map": "assets/props/materials_hard/textures/walnut_flute_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_flute_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_flute_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds"
+  },
+  {
+   "name": "corridor__walnut_solid",
+   "mesh": "assets/world/corridor__walnut_solid.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 18824,
+   "colour_map": "assets/props/materials_hard/textures/walnut_solid_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_solid_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_solid_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "corridor__walnut_veneer",
+   "mesh": "assets/world/corridor__walnut_veneer.glb",
+   "zone": "corridor",
+   "kind": "lit",
+   "triangles": 108,
+   "colour_map": "assets/props/materials_hard/textures/walnut_veneer_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_veneer_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_veneer_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/corridor_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "lifts__brass_lift_lit",
+   "mesh": "assets/world/lifts__brass_lift_lit.glb",
+   "zone": "lifts",
+   "kind": "brass",
+   "triangles": 5252,
+   "colour": [
+    0.3813,
+    0.2542,
+    0.0931
+   ],
+   "roughness": 0.7,
+   "metal": 0.0,
+   "light_map": "assets/world/lifts_light.dds"
+  },
+  {
+   "name": "lobby__art_landscape_3",
+   "mesh": "assets/world/lobby__art_landscape_3.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_landscape_3.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__art_mount",
+   "mesh": "assets/world/lobby__art_mount.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 64,
+   "colour_map": "assets/props/art_frames/textures/mount_albedo.jpg",
+   "normal_map": "assets/props/art_frames/textures/mount_normal.jpg",
+   "roughness_map": "assets/props/art_frames/textures/mount_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__art_pair_left",
+   "mesh": "assets/world/lobby__art_pair_left.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_pair_left.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__art_pair_right",
+   "mesh": "assets/world/lobby__art_pair_right.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_pair_right.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__art_wide",
+   "mesh": "assets/world/lobby__art_wide.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_wide.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__branch_bark",
+   "mesh": "assets/world/lobby__branch_bark.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 3248,
+   "colour": [
+    0.06,
+    0.036,
+    0.022
+   ],
+   "roughness": 0.78,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__branch_buds",
+   "mesh": "assets/world/lobby__branch_buds.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 3570,
+   "colour": [
+    0.62,
+    0.47,
+    0.36
+   ],
+   "roughness": 0.6,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__brass_aged",
+   "mesh": "assets/world/lobby__brass_aged.glb",
+   "zone": "lobby",
+   "kind": "metal",
+   "triangles": 11104,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/lobby_metal.dds"
+  },
+  {
+   "name": "lobby__brass_aged_by_lamp",
+   "mesh": "assets/world/lobby__brass_aged_by_lamp.glb",
+   "zone": "lobby",
+   "kind": "metal",
+   "triangles": 9022,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "lobby__brass_aged_lit",
+   "mesh": "assets/world/lobby__brass_aged_lit.glb",
+   "zone": "lobby",
+   "kind": "brass",
+   "triangles": 182,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 0.5,
+   "light_map": "assets/world/lobby_light.dds",
+   "reflection": "assets/world/lobby_metal.dds"
+  },
+  {
+   "name": "lobby__brass_edge",
+   "mesh": "assets/world/lobby__brass_edge.glb",
+   "zone": "lobby",
+   "kind": "metal",
+   "triangles": 4428,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/lobby_metal.dds"
+  },
+  {
+   "name": "lobby__brass_edge_by_lamp",
+   "mesh": "assets/world/lobby__brass_edge_by_lamp.glb",
+   "zone": "lobby",
+   "kind": "metal",
+   "triangles": 3784,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "lobby__fabric_linen_curtain",
+   "mesh": "assets/world/lobby__fabric_linen_curtain.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 2272,
+   "colour_map": "assets/props/materials_fabric/textures/linen_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/linen_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/linen_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__fabric_mohair_moss",
+   "mesh": "assets/world/lobby__fabric_mohair_moss.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 25616,
+   "colour_map": "assets/props/materials_fabric/textures/mohair_moss_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/mohair_moss_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/mohair_moss_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__fabric_mohair_rust",
+   "mesh": "assets/world/lobby__fabric_mohair_rust.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 18740,
+   "colour_map": "assets/props/materials_fabric/textures/mohair_rust_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/mohair_rust_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/mohair_rust_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__fabric_rug_lobby",
+   "mesh": "assets/world/lobby__fabric_rug_lobby.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 1842,
+   "colour_map": "assets/props/materials_fabric/textures/rug_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/rug_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/rug_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__fitting_dark",
+   "mesh": "assets/world/lobby__fitting_dark.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 3696,
+   "colour": [
+    0.012,
+    0.0105,
+    0.009
+   ],
+   "roughness": 0.6,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__gilt_worn",
+   "mesh": "assets/world/lobby__gilt_worn.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 192,
+   "colour_map": "assets/props/art_frames/textures/gilt_albedo.jpg",
+   "normal_map": "assets/props/art_frames/textures/gilt_normal.jpg",
+   "roughness_map": "assets/props/art_frames/textures/gilt_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__glow_art_lens",
+   "mesh": "assets/world/lobby__glow_art_lens.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 2,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow": [
+    0.9776,
+    0.985,
+    0.9462
+   ]
+  },
+  {
+   "name": "lobby__glow_bulb_live",
+   "mesh": "assets/world/lobby__glow_bulb_live.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 1368,
+   "colour": [
+    0.5,
+    0.45,
+    0.38
+   ],
+   "roughness": 0.4,
+   "metal": 0.0,
+   "glow": [
+    0.8696,
+    0.9936,
+    1.0
+   ]
+  },
+  {
+   "name": "lobby__glow_counter_niche",
+   "mesh": "assets/world/lobby__glow_counter_niche.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 2,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow": [
+    0.9776,
+    0.985,
+    0.9462
+   ]
+  },
+  {
+   "name": "lobby__glow_dock_lens",
+   "mesh": "assets/world/lobby__glow_dock_lens.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 2,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow": [
+    0.9776,
+    0.985,
+    0.9462
+   ]
+  },
+  {
+   "name": "lobby__glow_lamp_shade_live",
+   "mesh": "assets/world/lobby__glow_lamp_shade_live.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 2880,
+   "colour_map": "assets/props/lamps/textures/shades_albedo.jpg",
+   "normal_map": "assets/props/lamps/textures/shades_normal.jpg",
+   "roughness_map": "assets/props/lamps/textures/shades_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow_map": "assets/props/lamps/textures/shades_glow.jpg",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "lobby__glow_lift_numeral",
+   "mesh": "assets/world/lobby__glow_lift_numeral.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 154,
+   "colour": [
+    0.02,
+    0.015,
+    0.01
+   ],
+   "roughness": 0.5,
+   "metal": 0.0,
+   "glow": [
+    0.8219,
+    0.9188,
+    0.9551
+   ]
+  },
+  {
+   "name": "lobby__glow_shade_live",
+   "mesh": "assets/world/lobby__glow_shade_live.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 6912,
+   "colour_map": "assets/props/sconce/textures/shade_albedo.jpg",
+   "normal_map": "assets/props/sconce/textures/shade_normal.jpg",
+   "roughness_map": "assets/props/sconce/textures/shade_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow_map": "assets/props/sconce/textures/shade_glow.jpg",
+   "glow": [
+    0.8,
+    0.82,
+    0.8
+   ]
+  },
+  {
+   "name": "lobby__glow_spot_lens",
+   "mesh": "assets/world/lobby__glow_spot_lens.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 176,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow_map": "assets/props/recessed_spot/textures/spot_lens_glow.png",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "lobby__glow_staff_screen",
+   "mesh": "assets/world/lobby__glow_staff_screen.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 2,
+   "colour": [
+    0.008,
+    0.007,
+    0.006
+   ],
+   "roughness": 0.12,
+   "metal": 0.0,
+   "glow": [
+    0.0,
+    0.0012,
+    0.0023
+   ]
+  },
+  {
+   "name": "lobby__lacquer_ivory",
+   "mesh": "assets/world/lobby__lacquer_ivory.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 1244,
+   "colour_map": "assets/props/materials_hard/textures/lacquer_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/lacquer_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/lacquer_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds",
+   "reflection": "assets/world/lobby_gloss.dds"
+  },
+  {
+   "name": "lobby__lamp_flex",
+   "mesh": "assets/world/lobby__lamp_flex.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 480,
+   "colour": [
+    0.045,
+    0.03,
+    0.018
+   ],
+   "roughness": 0.65,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__lift_dark_glass",
+   "mesh": "assets/world/lobby__lift_dark_glass.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 404,
+   "colour": [
+    0.012,
+    0.01,
+    0.008
+   ],
+   "roughness": 0.22,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__light_cove",
+   "mesh": "assets/world/lobby__light_cove.glb",
+   "zone": "lobby",
+   "kind": "glow",
+   "triangles": 72,
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "lobby__marble_green",
+   "mesh": "assets/world/lobby__marble_green.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 692,
+   "colour_map": "assets/props/materials_hard/textures/marble_green_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/marble_green_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/marble_green_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds",
+   "reflection": "assets/world/lobby_gloss.dds"
+  },
+  {
+   "name": "lobby__marble_green_bookmatch",
+   "mesh": "assets/world/lobby__marble_green_bookmatch.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 800,
+   "colour_map": "assets/props/materials_hard/textures/marble_green_bookmatch_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/marble_green_bookmatch_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/marble_green_bookmatch_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds",
+   "reflection": "assets/world/lobby_gloss.dds"
+  },
+  {
+   "name": "lobby__plaster_ivory",
+   "mesh": "assets/world/lobby__plaster_ivory.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 2498,
+   "colour_map": "assets/props/materials_hard/textures/plaster_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/plaster_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/plaster_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__steel_dark",
+   "mesh": "assets/world/lobby__steel_dark.glb",
+   "zone": "lobby",
+   "kind": "metal",
+   "triangles": 156,
+   "colour_map": "assets/props/materials_hard/textures/steel_dark_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/lobby_metal.dds"
+  },
+  {
+   "name": "lobby__tag_print",
+   "mesh": "assets/world/lobby__tag_print.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 18,
+   "colour_map": "assets/props/tag_panel/textures/tag_print_albedo.jpg",
+   "normal_map": "assets/props/tag_panel/textures/tag_print_normal.jpg",
+   "roughness_map": "assets/props/tag_panel/textures/tag_print_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__travertine_plain",
+   "mesh": "assets/world/lobby__travertine_plain.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 2234,
+   "colour_map": "assets/props/materials_hard/textures/travertine_plain_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/travertine_plain_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/travertine_plain_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds",
+   "reflection": "assets/world/lobby_gloss.dds"
+  },
+  {
+   "name": "lobby__travertine_slabs",
+   "mesh": "assets/world/lobby__travertine_slabs.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/materials_hard/textures/travertine_slabs_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/travertine_slabs_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/travertine_slabs_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds",
+   "reflection": "assets/world/lobby_gloss.dds"
+  },
+  {
+   "name": "lobby__vessel_dark_glaze",
+   "mesh": "assets/world/lobby__vessel_dark_glaze.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 1140,
+   "colour": [
+    0.02,
+    0.016,
+    0.013
+   ],
+   "roughness": 0.34,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__walnut_flute",
+   "mesh": "assets/world/lobby__walnut_flute.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 16736,
+   "colour_map": "assets/props/materials_hard/textures/walnut_flute_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_flute_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_flute_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds"
+  },
+  {
+   "name": "lobby__walnut_solid",
+   "mesh": "assets/world/lobby__walnut_solid.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 4860,
+   "colour_map": "assets/props/materials_hard/textures/walnut_solid_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_solid_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_solid_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds",
+   "reflection": "assets/world/lobby_gloss.dds"
+  },
+  {
+   "name": "lobby__walnut_veneer",
+   "mesh": "assets/world/lobby__walnut_veneer.glb",
+   "zone": "lobby",
+   "kind": "lit",
+   "triangles": 100,
+   "colour_map": "assets/props/materials_hard/textures/walnut_veneer_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_veneer_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_veneer_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/lobby_light.dds",
+   "reflection": "assets/world/lobby_gloss.dds"
+  },
+  {
+   "name": "outside__skyline",
+   "mesh": "assets/world/outside__skyline.glb",
+   "zone": "outside",
+   "kind": "glow",
+   "triangles": 1792,
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow": [
+    1,
+    1,
+    1
+   ],
+   "glow_map": "assets/world/outside_glow.png"
+  },
+  {
+   "name": "room_101__brass_aged",
+   "mesh": "assets/world/room_101__brass_aged.glb",
+   "zone": "room_101",
+   "kind": "metal",
+   "triangles": 1390,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "room_101__brass_aged_by_lamp",
+   "mesh": "assets/world/room_101__brass_aged_by_lamp.glb",
+   "zone": "room_101",
+   "kind": "metal",
+   "triangles": 1906,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "room_101__brass_edge",
+   "mesh": "assets/world/room_101__brass_edge.glb",
+   "zone": "room_101",
+   "kind": "metal",
+   "triangles": 368,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "room_101__brass_edge_by_lamp",
+   "mesh": "assets/world/room_101__brass_edge_by_lamp.glb",
+   "zone": "room_101",
+   "kind": "metal",
+   "triangles": 816,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "room_101__fabric_cotton_bedding",
+   "mesh": "assets/world/room_101__fabric_cotton_bedding.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 15172,
+   "colour_map": "assets/props/materials_fabric/textures/cotton_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/cotton_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/cotton_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds"
+  },
+  {
+   "name": "room_101__fabric_linen_curtain",
+   "mesh": "assets/world/room_101__fabric_linen_curtain.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 20156,
+   "colour_map": "assets/props/materials_fabric/textures/linen_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/linen_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/linen_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds"
+  },
+  {
+   "name": "room_101__fabric_mohair_moss",
+   "mesh": "assets/world/room_101__fabric_mohair_moss.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 1080,
+   "colour_map": "assets/props/materials_fabric/textures/mohair_moss_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/mohair_moss_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/mohair_moss_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds"
+  },
+  {
+   "name": "room_101__fabric_wool_throw",
+   "mesh": "assets/world/room_101__fabric_wool_throw.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 2040,
+   "colour_map": "assets/props/materials_fabric/textures/throw_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/throw_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/throw_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds"
+  },
+  {
+   "name": "room_101__glow_bulb_live",
+   "mesh": "assets/world/room_101__glow_bulb_live.glb",
+   "zone": "room_101",
+   "kind": "glow",
+   "triangles": 234,
+   "colour": [
+    0.5,
+    0.45,
+    0.38
+   ],
+   "roughness": 0.4,
+   "metal": 0.0,
+   "glow": [
+    0.8696,
+    0.9936,
+    1.0
+   ]
+  },
+  {
+   "name": "room_101__glow_lamp_shade_live",
+   "mesh": "assets/world/room_101__glow_lamp_shade_live.glb",
+   "zone": "room_101",
+   "kind": "glow",
+   "triangles": 1440,
+   "colour_map": "assets/props/lamps/textures/shades_albedo.jpg",
+   "normal_map": "assets/props/lamps/textures/shades_normal.jpg",
+   "roughness_map": "assets/props/lamps/textures/shades_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow_map": "assets/props/lamps/textures/shades_glow.jpg",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "room_101__lamp_flex",
+   "mesh": "assets/world/room_101__lamp_flex.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 240,
+   "colour": [
+    0.045,
+    0.03,
+    0.018
+   ],
+   "roughness": 0.65,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds"
+  },
+  {
+   "name": "room_101__marble_green",
+   "mesh": "assets/world/room_101__marble_green.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 106,
+   "colour_map": "assets/props/materials_hard/textures/marble_green_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/marble_green_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/marble_green_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "room_101__plaster_ivory",
+   "mesh": "assets/world/room_101__plaster_ivory.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 346,
+   "colour_map": "assets/props/materials_hard/textures/plaster_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/plaster_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/plaster_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds"
+  },
+  {
+   "name": "room_101__travertine_plain",
+   "mesh": "assets/world/room_101__travertine_plain.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 2080,
+   "colour_map": "assets/props/materials_hard/textures/travertine_plain_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/travertine_plain_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/travertine_plain_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "room_101__walnut_solid",
+   "mesh": "assets/world/room_101__walnut_solid.glb",
+   "zone": "room_101",
+   "kind": "lit",
+   "triangles": 4114,
+   "colour_map": "assets/props/materials_hard/textures/walnut_solid_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_solid_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_solid_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_101_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "room_101__window_glass",
+   "mesh": "assets/world/room_101__window_glass.glb",
+   "zone": "room_101",
+   "kind": "plain",
+   "triangles": 2,
+   "colour": [
+    0.02,
+    0.025,
+    0.025
+   ],
+   "roughness": 0.05,
+   "metal": 0.0,
+   "transparency": 0.88,
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "room_107__brass_aged",
+   "mesh": "assets/world/room_107__brass_aged.glb",
+   "zone": "room_107",
+   "kind": "metal",
+   "triangles": 1390,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "room_107__brass_aged_by_lamp",
+   "mesh": "assets/world/room_107__brass_aged_by_lamp.glb",
+   "zone": "room_107",
+   "kind": "metal",
+   "triangles": 1906,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "room_107__brass_edge",
+   "mesh": "assets/world/room_107__brass_edge.glb",
+   "zone": "room_107",
+   "kind": "metal",
+   "triangles": 368,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "room_107__brass_edge_by_lamp",
+   "mesh": "assets/world/room_107__brass_edge_by_lamp.glb",
+   "zone": "room_107",
+   "kind": "metal",
+   "triangles": 816,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "room_107__fabric_cotton_bedding",
+   "mesh": "assets/world/room_107__fabric_cotton_bedding.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 15172,
+   "colour_map": "assets/props/materials_fabric/textures/cotton_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/cotton_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/cotton_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds"
+  },
+  {
+   "name": "room_107__fabric_linen_curtain",
+   "mesh": "assets/world/room_107__fabric_linen_curtain.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 20156,
+   "colour_map": "assets/props/materials_fabric/textures/linen_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/linen_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/linen_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds"
+  },
+  {
+   "name": "room_107__fabric_mohair_moss",
+   "mesh": "assets/world/room_107__fabric_mohair_moss.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 1080,
+   "colour_map": "assets/props/materials_fabric/textures/mohair_moss_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/mohair_moss_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/mohair_moss_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds"
+  },
+  {
+   "name": "room_107__fabric_wool_throw",
+   "mesh": "assets/world/room_107__fabric_wool_throw.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 2040,
+   "colour_map": "assets/props/materials_fabric/textures/throw_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/throw_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/throw_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds"
+  },
+  {
+   "name": "room_107__glow_bulb_live",
+   "mesh": "assets/world/room_107__glow_bulb_live.glb",
+   "zone": "room_107",
+   "kind": "glow",
+   "triangles": 234,
+   "colour": [
+    0.5,
+    0.45,
+    0.38
+   ],
+   "roughness": 0.4,
+   "metal": 0.0,
+   "glow": [
+    0.8696,
+    0.9936,
+    1.0
+   ]
+  },
+  {
+   "name": "room_107__glow_lamp_shade_live",
+   "mesh": "assets/world/room_107__glow_lamp_shade_live.glb",
+   "zone": "room_107",
+   "kind": "glow",
+   "triangles": 1440,
+   "colour_map": "assets/props/lamps/textures/shades_albedo.jpg",
+   "normal_map": "assets/props/lamps/textures/shades_normal.jpg",
+   "roughness_map": "assets/props/lamps/textures/shades_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow_map": "assets/props/lamps/textures/shades_glow.jpg",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "room_107__lamp_flex",
+   "mesh": "assets/world/room_107__lamp_flex.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 240,
+   "colour": [
+    0.045,
+    0.03,
+    0.018
+   ],
+   "roughness": 0.65,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds"
+  },
+  {
+   "name": "room_107__marble_green",
+   "mesh": "assets/world/room_107__marble_green.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 106,
+   "colour_map": "assets/props/materials_hard/textures/marble_green_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/marble_green_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/marble_green_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "room_107__plaster_ivory",
+   "mesh": "assets/world/room_107__plaster_ivory.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 350,
+   "colour_map": "assets/props/materials_hard/textures/plaster_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/plaster_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/plaster_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds"
+  },
+  {
+   "name": "room_107__travertine_plain",
+   "mesh": "assets/world/room_107__travertine_plain.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 2080,
+   "colour_map": "assets/props/materials_hard/textures/travertine_plain_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/travertine_plain_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/travertine_plain_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "room_107__walnut_solid",
+   "mesh": "assets/world/room_107__walnut_solid.glb",
+   "zone": "room_107",
+   "kind": "lit",
+   "triangles": 4448,
+   "colour_map": "assets/props/materials_hard/textures/walnut_solid_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_solid_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_solid_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/room_107_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "room_107__window_glass",
+   "mesh": "assets/world/room_107__window_glass.glb",
+   "zone": "room_107",
+   "kind": "plain",
+   "triangles": 2,
+   "colour": [
+    0.02,
+    0.025,
+    0.025
+   ],
+   "roughness": 0.05,
+   "metal": 0.0,
+   "transparency": 0.88,
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "wing__art_landscape_3",
+   "mesh": "assets/world/wing__art_landscape_3.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_landscape_3.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__art_mount",
+   "mesh": "assets/world/wing__art_mount.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 48,
+   "colour_map": "assets/props/art_frames/textures/mount_albedo.jpg",
+   "normal_map": "assets/props/art_frames/textures/mount_normal.jpg",
+   "roughness_map": "assets/props/art_frames/textures/mount_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__art_portrait_5",
+   "mesh": "assets/world/wing__art_portrait_5.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_portrait_5.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__art_portrait_6",
+   "mesh": "assets/world/wing__art_portrait_6.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 2,
+   "colour_map": "assets/props/art_frames/textures/art_portrait_6.jpg",
+   "roughness": 0.82,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__brass_aged",
+   "mesh": "assets/world/wing__brass_aged.glb",
+   "zone": "wing",
+   "kind": "metal",
+   "triangles": 8150,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/wing_metal.dds"
+  },
+  {
+   "name": "wing__brass_aged_by_lamp",
+   "mesh": "assets/world/wing__brass_aged_by_lamp.glb",
+   "zone": "wing",
+   "kind": "metal",
+   "triangles": 6602,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "wing__brass_aged_lit",
+   "mesh": "assets/world/wing__brass_aged_lit.glb",
+   "zone": "wing",
+   "kind": "brass",
+   "triangles": 19046,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 0.5,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_metal.dds"
+  },
+  {
+   "name": "wing__brass_aged_lit_hinges",
+   "mesh": "assets/world/wing__brass_aged_lit_hinges.glb",
+   "zone": "wing",
+   "kind": "brass",
+   "triangles": 3164,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 0.5,
+   "colour": [
+    0.25,
+    0.25,
+    0.25
+   ],
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_metal.dds"
+  },
+  {
+   "name": "wing__brass_edge",
+   "mesh": "assets/world/wing__brass_edge.glb",
+   "zone": "wing",
+   "kind": "metal",
+   "triangles": 3568,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/wing_metal.dds"
+  },
+  {
+   "name": "wing__brass_edge_by_lamp",
+   "mesh": "assets/world/wing__brass_edge_by_lamp.glb",
+   "zone": "wing",
+   "kind": "metal",
+   "triangles": 2912,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/sconce_metal.dds"
+  },
+  {
+   "name": "wing__brass_edge_lit",
+   "mesh": "assets/world/wing__brass_edge_lit.glb",
+   "zone": "wing",
+   "kind": "brass",
+   "triangles": 1224,
+   "colour_map": "assets/props/materials_hard/textures/brass_edge_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 0.5,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_metal.dds"
+  },
+  {
+   "name": "wing__bronze_patina",
+   "mesh": "assets/world/wing__bronze_patina.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 19000,
+   "colour_map": "assets/props/niche_sculpture/textures/bronze_albedo.jpg",
+   "normal_map": "assets/props/niche_sculpture/textures/bronze_normal.jpg",
+   "roughness_map": "assets/props/niche_sculpture/textures/bronze_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__door_enamel",
+   "mesh": "assets/world/wing__door_enamel.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 695,
+   "colour": [
+    0.012,
+    0.009,
+    0.007
+   ],
+   "roughness": 0.42,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_gloss.dds"
+  },
+  {
+   "name": "wing__door_glass",
+   "mesh": "assets/world/wing__door_glass.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 784,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.07,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__door_ink",
+   "mesh": "assets/world/wing__door_ink.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 120,
+   "colour": [
+    0.62,
+    0.55,
+    0.44
+   ],
+   "roughness": 0.55,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__fabric_linen_curtain",
+   "mesh": "assets/world/wing__fabric_linen_curtain.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 10192,
+   "colour_map": "assets/props/materials_fabric/textures/linen_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/linen_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/linen_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__fabric_mohair_moss",
+   "mesh": "assets/world/wing__fabric_mohair_moss.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 2856,
+   "colour_map": "assets/props/materials_fabric/textures/mohair_moss_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/mohair_moss_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/mohair_moss_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__fabric_mohair_rust",
+   "mesh": "assets/world/wing__fabric_mohair_rust.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 6806,
+   "colour_map": "assets/props/materials_fabric/textures/mohair_rust_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/mohair_rust_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/mohair_rust_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__fabric_runner_corner",
+   "mesh": "assets/world/wing__fabric_runner_corner.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 338,
+   "colour_map": "assets/props/materials_fabric/textures/gazebo/runner_corner_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/gazebo/runner_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/gazebo/runner_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__fabric_runner_end",
+   "mesh": "assets/world/wing__fabric_runner_end.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 728,
+   "colour_map": "assets/props/materials_fabric/textures/gazebo/runner_end_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/gazebo/runner_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/gazebo/runner_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__fabric_runner_strip",
+   "mesh": "assets/world/wing__fabric_runner_strip.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 728,
+   "colour_map": "assets/props/materials_fabric/textures/gazebo/runner_strip_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/gazebo/runner_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/gazebo/runner_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__fitting_dark",
+   "mesh": "assets/world/wing__fitting_dark.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 4796,
+   "colour": [
+    0.012,
+    0.0105,
+    0.009
+   ],
+   "roughness": 0.6,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__gilt_worn",
+   "mesh": "assets/world/wing__gilt_worn.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 192,
+   "colour_map": "assets/props/art_frames/textures/gilt_albedo.jpg",
+   "normal_map": "assets/props/art_frames/textures/gilt_normal.jpg",
+   "roughness_map": "assets/props/art_frames/textures/gilt_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__glow_bulb_live",
+   "mesh": "assets/world/wing__glow_bulb_live.glb",
+   "zone": "wing",
+   "kind": "glow",
+   "triangles": 834,
+   "colour": [
+    0.5,
+    0.45,
+    0.38
+   ],
+   "roughness": 0.4,
+   "metal": 0.0,
+   "glow": [
+    0.8696,
+    0.9936,
+    1.0
+   ]
+  },
+  {
+   "name": "wing__glow_lamp_shade_live",
+   "mesh": "assets/world/wing__glow_lamp_shade_live.glb",
+   "zone": "wing",
+   "kind": "glow",
+   "triangles": 1440,
+   "colour_map": "assets/props/lamps/textures/shades_albedo.jpg",
+   "normal_map": "assets/props/lamps/textures/shades_normal.jpg",
+   "roughness_map": "assets/props/lamps/textures/shades_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow_map": "assets/props/lamps/textures/shades_glow.jpg",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "wing__glow_niche_lamp",
+   "mesh": "assets/world/wing__glow_niche_lamp.glb",
+   "zone": "wing",
+   "kind": "glow",
+   "triangles": 30,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow": [
+    0.9776,
+    0.985,
+    0.9462
+   ]
+  },
+  {
+   "name": "wing__glow_shade_live",
+   "mesh": "assets/world/wing__glow_shade_live.glb",
+   "zone": "wing",
+   "kind": "glow",
+   "triangles": 4608,
+   "colour_map": "assets/props/sconce/textures/shade_albedo.jpg",
+   "normal_map": "assets/props/sconce/textures/shade_normal.jpg",
+   "roughness_map": "assets/props/sconce/textures/shade_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow_map": "assets/props/sconce/textures/shade_glow.jpg",
+   "glow": [
+    0.8,
+    0.82,
+    0.8
+   ]
+  },
+  {
+   "name": "wing__glow_spot_lens",
+   "mesh": "assets/world/wing__glow_spot_lens.glb",
+   "zone": "wing",
+   "kind": "glow",
+   "triangles": 220,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow_map": "assets/props/recessed_spot/textures/spot_lens_glow.png",
+   "glow": [
+    1,
+    1,
+    1
+   ]
+  },
+  {
+   "name": "wing__glow_tag_lens",
+   "mesh": "assets/world/wing__glow_tag_lens.glb",
+   "zone": "wing",
+   "kind": "glow",
+   "triangles": 4,
+   "colour": [
+    0.02,
+    0.02,
+    0.02
+   ],
+   "roughness": 0.35,
+   "metal": 0.0,
+   "glow": [
+    0.9776,
+    0.985,
+    0.9462
+   ]
+  },
+  {
+   "name": "wing__grout",
+   "mesh": "assets/world/wing__grout.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 2,
+   "colour": [
+    0.36,
+    0.31,
+    0.24
+   ],
+   "roughness": 0.95,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__lacquer_ivory",
+   "mesh": "assets/world/wing__lacquer_ivory.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 3960,
+   "colour_map": "assets/props/materials_hard/textures/lacquer_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/lacquer_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/lacquer_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_gloss.dds"
+  },
+  {
+   "name": "wing__lamp_flex",
+   "mesh": "assets/world/wing__lamp_flex.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 240,
+   "colour": [
+    0.045,
+    0.03,
+    0.018
+   ],
+   "roughness": 0.65,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__light_cove",
+   "mesh": "assets/world/wing__light_cove.glb",
+   "zone": "wing",
+   "kind": "glow",
+   "triangles": 48,
+   "colour": [
+    0,
+    0,
+    0
+   ],
+   "roughness": 1.0,
+   "metal": 0.0,
+   "glow": [
+    1.0,
+    1.0,
+    1.0
+   ]
+  },
+  {
+   "name": "wing__marble_green",
+   "mesh": "assets/world/wing__marble_green.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 30,
+   "colour_map": "assets/props/materials_hard/textures/marble_green_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/marble_green_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/marble_green_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_gloss.dds"
+  },
+  {
+   "name": "wing__marble_green_bookmatch",
+   "mesh": "assets/world/wing__marble_green_bookmatch.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 258,
+   "colour_map": "assets/props/materials_hard/textures/marble_green_bookmatch_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/marble_green_bookmatch_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/marble_green_bookmatch_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_gloss.dds"
+  },
+  {
+   "name": "wing__plaster_ivory",
+   "mesh": "assets/world/wing__plaster_ivory.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 2658,
+   "colour_map": "assets/props/materials_hard/textures/plaster_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/plaster_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/plaster_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__rubber_black",
+   "mesh": "assets/world/wing__rubber_black.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 88,
+   "colour_map": "assets/props/materials_hard/textures/rubber_black_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/rubber_black_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/rubber_black_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__tag_print",
+   "mesh": "assets/world/wing__tag_print.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 36,
+   "colour_map": "assets/props/tag_panel/textures/tag_print_albedo.jpg",
+   "normal_map": "assets/props/tag_panel/textures/tag_print_normal.jpg",
+   "roughness_map": "assets/props/tag_panel/textures/tag_print_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__travertine_plain",
+   "mesh": "assets/world/wing__travertine_plain.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 2866,
+   "colour_map": "assets/props/materials_hard/textures/travertine_plain_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/travertine_plain_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/travertine_plain_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_gloss.dds"
+  },
+  {
+   "name": "wing__void",
+   "mesh": "assets/world/wing__void.glb",
+   "zone": "wing",
+   "kind": "plain",
+   "triangles": 144,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0
+  },
+  {
+   "name": "wing__walnut_flute",
+   "mesh": "assets/world/wing__walnut_flute.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 15602,
+   "colour_map": "assets/props/materials_hard/textures/walnut_flute_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_flute_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_flute_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds"
+  },
+  {
+   "name": "wing__walnut_solid",
+   "mesh": "assets/world/wing__walnut_solid.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 8284,
+   "colour_map": "assets/props/materials_hard/textures/walnut_solid_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_solid_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_solid_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_gloss.dds"
+  },
+  {
+   "name": "wing__walnut_veneer",
+   "mesh": "assets/world/wing__walnut_veneer.glb",
+   "zone": "wing",
+   "kind": "lit",
+   "triangles": 46,
+   "colour_map": "assets/props/materials_hard/textures/walnut_veneer_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_veneer_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_veneer_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wing_light.dds",
+   "reflection": "assets/world/wing_gloss.dds"
+  },
+  {
+   "name": "wing__window_glass",
+   "mesh": "assets/world/wing__window_glass.glb",
+   "zone": "wing",
+   "kind": "plain",
+   "triangles": 4,
+   "colour": [
+    0.02,
+    0.025,
+    0.025
+   ],
+   "roughness": 0.05,
+   "metal": 0.0,
+   "transparency": 0.88,
+   "reflection": "assets/world/wing_gloss.dds"
+  },
+  {
+   "name": "wren__brass_aged",
+   "mesh": "assets/world/wren__brass_aged.glb",
+   "zone": "wren",
+   "kind": "metal",
+   "triangles": 22132,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds"
+  },
+  {
+   "name": "wren__brass_aged_left_wheel",
+   "mesh": "assets/world/wren__brass_aged_left_wheel.glb",
+   "zone": "wren",
+   "kind": "metal",
+   "triangles": 2128,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds",
+   "link": "left_wheel"
+  },
+  {
+   "name": "wren__brass_aged_right_wheel",
+   "mesh": "assets/world/wren__brass_aged_right_wheel.glb",
+   "zone": "wren",
+   "kind": "metal",
+   "triangles": 2128,
+   "colour_map": "assets/props/materials_hard/textures/brass_aged_albedo.jpg",
+   "roughness": 0.7,
+   "metal": 1.0,
+   "reflection": "assets/world/corridor_metal.dds",
+   "link": "right_wheel"
+  },
+  {
+   "name": "wren__glass_smoked",
+   "mesh": "assets/world/wren__glass_smoked.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 900,
+   "colour_map": "assets/props/materials_hard/textures/glass_smoked_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/glass_smoked_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/glass_smoked_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "wren__lacquer_ivory",
+   "mesh": "assets/world/wren__lacquer_ivory.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 23168,
+   "colour_map": "assets/props/materials_hard/textures/lacquer_ivory_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/lacquer_ivory_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/lacquer_ivory_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "wren__leather_saddle",
+   "mesh": "assets/world/wren__leather_saddle.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 780,
+   "colour_map": "assets/props/materials_fabric/textures/leather_albedo.jpg",
+   "normal_map": "assets/props/materials_fabric/textures/leather_normal.jpg",
+   "roughness_map": "assets/props/materials_fabric/textures/leather_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "wren__rubber_black",
+   "mesh": "assets/world/wren__rubber_black.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 4456,
+   "colour_map": "assets/props/materials_hard/textures/rubber_black_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/rubber_black_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/rubber_black_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds"
+  },
+  {
+   "name": "wren__rubber_black_left_wheel",
+   "mesh": "assets/world/wren__rubber_black_left_wheel.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 3552,
+   "colour_map": "assets/props/materials_hard/textures/rubber_black_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/rubber_black_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/rubber_black_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds",
+   "link": "left_wheel"
+  },
+  {
+   "name": "wren__rubber_black_right_wheel",
+   "mesh": "assets/world/wren__rubber_black_right_wheel.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 3552,
+   "colour_map": "assets/props/materials_hard/textures/rubber_black_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/rubber_black_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/rubber_black_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds",
+   "link": "right_wheel"
+  },
+  {
+   "name": "wren__steel_dark",
+   "mesh": "assets/world/wren__steel_dark.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 1484,
+   "colour_map": "assets/props/materials_hard/textures/steel_dark_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/steel_dark_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/steel_dark_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 1.0,
+   "light_map": "assets/world/wren_light.dds"
+  },
+  {
+   "name": "wren__steel_dark_left_wheel",
+   "mesh": "assets/world/wren__steel_dark_left_wheel.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 1120,
+   "colour_map": "assets/props/materials_hard/textures/steel_dark_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/steel_dark_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/steel_dark_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 1.0,
+   "light_map": "assets/world/wren_light.dds",
+   "link": "left_wheel"
+  },
+  {
+   "name": "wren__steel_dark_right_wheel",
+   "mesh": "assets/world/wren__steel_dark_right_wheel.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 1120,
+   "colour_map": "assets/props/materials_hard/textures/steel_dark_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/steel_dark_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/steel_dark_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 1.0,
+   "light_map": "assets/world/wren_light.dds",
+   "link": "right_wheel"
+  },
+  {
+   "name": "wren__void_shadow_0",
+   "mesh": "assets/world/wren__void_shadow_0.glb",
+   "zone": "wren",
+   "kind": "shadow",
+   "triangles": 26,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0,
+   "transparency": 0.8
+  },
+  {
+   "name": "wren__void_shadow_1",
+   "mesh": "assets/world/wren__void_shadow_1.glb",
+   "zone": "wren",
+   "kind": "shadow",
+   "triangles": 26,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0,
+   "transparency": 0.8
+  },
+  {
+   "name": "wren__void_shadow_2",
+   "mesh": "assets/world/wren__void_shadow_2.glb",
+   "zone": "wren",
+   "kind": "shadow",
+   "triangles": 26,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0,
+   "transparency": 0.8
+  },
+  {
+   "name": "wren__void_shadow_3",
+   "mesh": "assets/world/wren__void_shadow_3.glb",
+   "zone": "wren",
+   "kind": "shadow",
+   "triangles": 26,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0,
+   "transparency": 0.8
+  },
+  {
+   "name": "wren__void_shadow_4",
+   "mesh": "assets/world/wren__void_shadow_4.glb",
+   "zone": "wren",
+   "kind": "shadow",
+   "triangles": 26,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0,
+   "transparency": 0.8
+  },
+  {
+   "name": "wren__void_shadow_5",
+   "mesh": "assets/world/wren__void_shadow_5.glb",
+   "zone": "wren",
+   "kind": "shadow",
+   "triangles": 26,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0,
+   "transparency": 0.8
+  },
+  {
+   "name": "wren__void_shadow_6",
+   "mesh": "assets/world/wren__void_shadow_6.glb",
+   "zone": "wren",
+   "kind": "shadow",
+   "triangles": 26,
+   "colour": [
+    0.006,
+    0.0055,
+    0.005
+   ],
+   "roughness": 0.8,
+   "metal": 0.0,
+   "transparency": 0.8
+  },
+  {
+   "name": "wren__walnut_solid",
+   "mesh": "assets/world/wren__walnut_solid.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 6204,
+   "colour_map": "assets/props/materials_hard/textures/walnut_solid_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_solid_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_solid_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "wren__walnut_veneer",
+   "mesh": "assets/world/wren__walnut_veneer.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 1484,
+   "colour_map": "assets/props/materials_hard/textures/walnut_veneer_albedo.jpg",
+   "normal_map": "assets/props/materials_hard/textures/walnut_veneer_normal.jpg",
+   "roughness_map": "assets/props/materials_hard/textures/walnut_veneer_roughness.jpg",
+   "roughness": 1.0,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds",
+   "reflection": "assets/world/corridor_gloss.dds"
+  },
+  {
+   "name": "wren__wren_dark",
+   "mesh": "assets/world/wren__wren_dark.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 4438,
+   "colour": [
+    0.011,
+    0.0086,
+    0.007
+   ],
+   "roughness": 0.75,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds"
+  },
+  {
+   "name": "wren__wren_leather_dark",
+   "mesh": "assets/world/wren__wren_leather_dark.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 2069,
+   "colour": [
+    0.0437,
+    0.0168,
+    0.0086
+   ],
+   "roughness": 0.5,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds"
+  },
+  {
+   "name": "wren__wren_lens",
+   "mesh": "assets/world/wren__wren_lens.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 752,
+   "colour": [
+    0.004,
+    0.005,
+    0.009
+   ],
+   "roughness": 0.03,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds"
+  },
+  {
+   "name": "wren__wren_light_band",
+   "mesh": "assets/world/wren__wren_light_band.glb",
+   "zone": "wren",
+   "kind": "glow",
+   "triangles": 1624,
+   "colour": [
+    0.9,
+    0.85,
+    0.75
+   ],
+   "roughness": 0.5,
+   "metal": 0.0,
+   "glow": [
+    0.7151,
+    0.7166,
+    0.6709
+   ]
+  },
+  {
+   "name": "wren__wren_print",
+   "mesh": "assets/world/wren__wren_print.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 2189,
+   "colour": [
+    0.6105,
+    0.5149,
+    0.3419
+   ],
+   "roughness": 0.6,
+   "metal": 0.0,
+   "glow": [
+    0.0811,
+    0.2646,
+    0.3171
+   ],
+   "light_map": "assets/world/wren_light.dds"
+  },
+  {
+   "name": "wren__wren_thread",
+   "mesh": "assets/world/wren__wren_thread.glb",
+   "zone": "wren",
+   "kind": "lit",
+   "triangles": 1878,
+   "colour": [
+    0.6105,
+    0.4564,
+    0.2542
+   ],
+   "roughness": 0.8,
+   "metal": 0.0,
+   "light_map": "assets/world/wren_light.dds"
+  }
+ ]
+}
