@@ -27,7 +27,9 @@ from render_views import quality, use_graphics_card  # noqa: E402
 
 BLOCK = 1000                    # shot 3 plays on frames 3001, 3002, ... of the timeline, so nothing blends across a cut
 GLOW = .45                      # how strongly the light band shines at full brightness, in this film's exposure
-GLOW_COLOURED = .26             # green and amber, which would turn pale if they shone as much
+GLOW_COLOURED = .16             # green and amber, which would turn pale if they shone as much
+
+GREEN_RED, GREEN_BLUE = .35, .3 # the green gets this share of itself as red, and keeps this share of its blue
 
 
 def arguments():
@@ -97,7 +99,7 @@ class Wren:
             self._turn(self.part[name], (0, 0, r.at(turned, t)), frame)
         colour, share = r.band(t)
         if colour[1] > colour[0]:
-            colour = (colour[0], colour[1], colour[2] * .3)    # this film's tone curve turns a strong green towards turquoise
+            colour = (GREEN_RED * colour[1], colour[1], GREEN_BLUE * colour[2])    # this film's tone curve turns a strong green towards turquoise
         colour = [c * w for c, w in zip(colour, warm())]   # the camera is balanced for this light, so white must have its colour
         self.band[0].default_value, self.band[1].default_value = (*colour, 1), (GLOW if r.band(t)[0][0] == 1 and r.band(t)[0][2] else GLOW_COLOURED) * share
         for socket in self.band:

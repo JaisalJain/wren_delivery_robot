@@ -20,6 +20,7 @@ from layout import derive, load  # noqa: E402
 FPS = 24
 PLAN = derive(load())
 BODY = .36                      # the height cameras look at: the middle of Wren
+DISSOLVE = {6: 9}               # shot 6 takes over from the shot before it within this many pictures; every other join is a cut
 
 
 class Shot:
@@ -28,7 +29,7 @@ class Shot:
     def __init__(self, name, start, seconds, lens, fstop, eye, look, focus=(.1, 0, BODY)):
         self.name, self.start, self.frames = name, start, round(seconds * FPS)
         self.lens, self.fstop, self.eye, self.look, self.focus = lens, fstop, eye, look, focus
-        self.lamp = None        # a soft lamp beside the camera, for this shot only: where, lumens
+        self.lamp = None        # a soft lamp beside the camera, for this shot only: where it stands, where it points, lumens
 
     def time(self, k):
         """The recorded time of frame k, counted from 1. Never faster or slower than it was."""
@@ -50,6 +51,10 @@ def settle(a, b):
     return lambda u, t: a + (b - a) * (1 - (1 - min(max(u, 0), 1)) ** 2.2)
 
 
+def _mix(a, b, share):
+    return (1 - share) * np.array(a, float) + share * np.array(b, float)
+
+
 def shots(r):
     def wren(t, ahead=0.0, z=BODY):
         a = r.smooth(r.yaw, t)
@@ -57,7 +62,7 @@ def shots(r):
 
     travel, verify = r.when("TRAVELLING"), r.when("VERIFYING")
     arrived = r.when("WAITING_FOR_PICKUP")
-    empty = next(c[0] for c in r.cargo if c[0] > arrived and not c[2])
+    empty = max(next(c[0] for c in r.cargo if c[0] > arrived and not c[2]), r.when("RETURNING", arrived))
     docked = r.when("DOCKED", r.when("DOCKING"))
     room = r.state(verify)[3]
     dock, stop, tag = PLAN["dock"], PLAN["rooms"][room]["stop"], PLAN["rooms"][room]["tag"]
@@ -65,8 +70,8 @@ def shots(r):
     # 1. The dock: Wren turns away from it and drives out past the camera.
     off = r.first(lambda x, y, v: v > .15, travel + 1)
     dx, dy = dock["staging"]["x"], dock["staging"]["y"]
-    leaves = Shot("dock_leaving", off - 2.7, 4.6, 40, 2.8, between((dx + 2.05, dy - .62, .40), (dx + 1.95, dy - .66, .40)),
-                  lambda u, t: (.66 - .24 * u ** 2) * np.array([dx - .25, dy + .10, .42]) + (.34 + .24 * u ** 2) * wren(t))
+    leaves = Shot("dock_leaving", off - 2.7, 4.6, 36, 2.8, between((dx + 2.05, dy - .62, .40), (dx + 1.95, dy - .66, .40)),
+                  lambda u, t: _mix((dx - .25, dy + .10, .42), (*wren(t)[:2], .42), .34 + .28 * u ** 2) - (0, 0, .08 * u ** 2))
 
     # 2. From the lobby, down the whole corridor, Wren going away.
     enters = r.first(lambda x, y, v: x > 8.35, off)
@@ -77,7 +82,8 @@ def shots(r):
     seconds = 4.1
     comes_to = r.first(lambda x, y, v: x > last, enters)
     comes = Shot("corridor_towards", comes_to - seconds, seconds, 75, 2.8, between((last + 2.95, -.34, .44), (last + 2.90, -.34, .44)),
-                 lambda u, t: wren(t, z=.40) + (0, -.05, 0))
+                 lambda u, t: wren(t, z=.40 - .07 * u) + (0, -.05, 0))
+    comes.lamp = (last + 3.30, -.90, 1.95), (last, 0, .40), 260
 
     # 4. At the door. The camera stands behind Wren, on the side away from the door, so that door, tag and Wren are in one picture.
     ahead = np.array([math.cos(stop["yaw"]), math.sin(stop["yaw"]), 0])
@@ -99,10 +105,15 @@ def shots(r):
 
     things.lamp = by_door(.62, 1.02, 1.15), by_door(-.06, 0, .33), 38
 
-    # 6. Home again.
+    # 6. The same view a moment later, standing still: the bay is empty, the light white again, and Wren turns for home.
+    eye, look = things.view(things.frames)
+    taken = Shot("order_taken", empty + .06, 2.0, things.lens, things.fstop, between(eye, eye), between(look, look), focus=things.focus)
+    taken.lamp = things.lamp
+
+    # 7. Home again.
     home = Shot("docking", docked - 3.4, 4.9, 28, 2.8, settle((dx + 1.22, dy + 2.32, .82), (dx + 1.08, dy + 2.16, .80)),
                 settle((dx - .72, dy - .34, .82), (dx - .74, dy - .34, .82)))
-    return [leaves, away, comes, reads, things, home]
+    return [leaves, away, comes, reads, things, taken, home]
 
 
 def _door_side(room, left):
@@ -116,11 +127,12 @@ def _door_side(room, left):
 def table(r):
     first = 1
     for i, s in enumerate(shots(r), 1):
+        first -= DISSOLVE.get(i, 0)
         a, b = s.start, s.time(s.frames)
         print(f"{i} {s.name:17s} {s.frames / FPS:4.1f} s  film frames {first:3d}-{first + s.frames - 1:3d}  recorded {a:6.2f}-{b:6.2f} s  {s.lens} mm f/{s.fstop}"
               f"  {r.state(a)[1]} > {r.state(b)[1]}  bay {r.load(a) or 'empty'}")
         first += s.frames
-    print(f"{(first - 1) / FPS:.1f} s, {first - 1} frames")
+    print(f"{(first - 1) / FPS:.1f} s, {first - 1} film frames from {sum(s.frames for s in shots(r))} pictures, before the ending that assemble.py adds")
 
 
 def draw(r, path):

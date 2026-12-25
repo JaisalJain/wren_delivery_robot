@@ -122,7 +122,7 @@ def words(name, text, size, m, radius, z):
 def bottle(item):
     sparkling = item == "water_sparkling"
     glass = material("film_glass_green" if sparkling else "film_glass", Base_Color=srgb("#4F8A63") if sparkling else (.93, .97, .95, 1),
-                     Roughness=.18, IOR=1.5, Transmission_Weight=.62)
+                     Roughness=.03, IOR=1.5, Transmission_Weight=.94)    # quite clear glass turns black in front of the dark bay
     water = material("film_water", Base_Color=(1, 1, 1, 1), Roughness=.0, IOR=1.33, Transmission_Weight=1.0)
     paper = material("film_label", grain=(.0008, .00006), Base_Color=srgb("#E9E1D3"), Roughness=.75)
     ink = material("film_ink", Base_Color=srgb("#1F3A30"), Roughness=.6)
@@ -148,42 +148,57 @@ def _foot(n=72):
     return np.column_stack([x, half * np.sign(np.sin(a)) * np.abs(np.sin(a)) ** .62])
 
 
+def _cord(name, points, radius, m):
+    """A round cord through these points."""
+    c = bpy.data.curves.new(name, "CURVE")
+    c.dimensions, c.bevel_depth, c.bevel_resolution = "3D", radius, 3
+    line = c.splines.new("POLY")
+    line.points.add(len(points) - 1)
+    for p, at in zip(line.points, points):
+        p.co = (*at, 1)
+    c.materials.append(m)
+    return bpy.data.objects.new(name, c)
+
+
 def slippers():
-    """A pair of towelling slippers, one on the other, held by a paper band."""
+    """A pair of towelling slippers, one on the other, held by a paper band. The band sits on the toes, so that both openings show."""
     cloth = material("film_towelling", grain=(.0016, .0009), Base_Color=srgb("#EDE6DA"), Roughness=1.0, Sheen_Weight=.4)
-    sole = material("film_sole", grain=(.0008, .0001), Base_Color=srgb("#C9B99C"), Roughness=.9)
+    sole = material("film_sole", grain=(.0008, .0001), Base_Color=srgb("#8E6F4C"), Roughness=.9)
     band, ink = material("film_band", grain=(.0008, .00005), Base_Color=srgb("#1F3A30"), Roughness=.7), material("film_gilt", Base_Color=srgb("#B98A3E"), Roughness=.45, Metallic=.6)
     o, parts = _foot(), []
-    for k, (turn, z0) in enumerate(((2, 0.0), (-3, .0315))):
+    outline = np.array([[x, y] for x, y in o if y >= 0])
+    outline = outline[np.argsort(outline[:, 0])]
+    for turn, z0 in ((5, 0.0), (-5, .0315)):
         def slab(name, grow, z, thick, m):
             n = len(o)
             v = [(*(p * grow), h) for h in (z, z + thick) for p in o]
             f = [tuple(range(n))[::-1], tuple(range(n, 2 * n))] + [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)]
             return mesh(name, v, f, m, bevel=.0018)
-        pair = [slab("sole", 1.0, 0, .005, sole), slab("insole", .985, .0045, .007, cloth)]
-        xs, side = np.linspace(.002, .1235, 22), np.linspace(-1, 1, 25)
+        pair = [slab("sole", 1.0, 0, .0055, sole), slab("insole", .97, .005, .0055, cloth)]
+        across, along = np.linspace(-1, 1, 33), np.linspace(0, 1, 26)
         v = []
-        for x in xs:
-            half = np.interp(x, np.sort(o[:, 0]), np.maximum.accumulate(o[np.argsort(o[:, 0]), 1] * 0 + 1)) * np.max(np.abs(o[np.abs(o[:, 0] - x) < .012, 1]))
-            end = math.sqrt(max(0.0, 1 - max(0, (x - .085) / .0395) ** 2))
-            half, high = half * (.35 + .65 * end), .0185 * (.25 + .75 * end)
-            v += [(x, s * half * 1.0, .008 + high * (1 - abs(s) ** 3.2)) for s in side]
-        f = [(i * 25 + j, i * 25 + j + 1, (i + 1) * 25 + j + 1, (i + 1) * 25 + j) for i in range(21) for j in range(24)]
+        for q in along:
+            for s in across:
+                mouth = .006 - .034 * s * s                    # the opening: deepest over the instep, swept back along the sides
+                x = mouth + (.1235 - mouth) * q
+                half = np.interp(x, outline[:, 0], outline[:, 1])
+                high = np.interp(x, [-.03, .006, .05, .10, .1235], [.010, .0245, .0225, .014, .002])
+                v.append((x, s * half, .006 + high * (1 - abs(s) ** 2.8)))
+        n = len(across)
+        f = [(i * n + j, i * n + j + 1, (i + 1) * n + j + 1, (i + 1) * n + j) for i in range(len(along) - 1) for j in range(n - 1)]
         top = mesh("upper", v, f, cloth)
         thick = top.modifiers.new("cloth", "SOLIDIFY")
-        thick.thickness, thick.offset = .003, -1
-        round_ = top.modifiers.new("edges", "BEVEL")
-        round_.width, round_.segments = .001, 2
-        pair.append(top)
+        thick.thickness, thick.offset = .003, 1             # inwards: the faces look down
+        pair += [top, _cord("piping", [(x, y, z - .0012) for x, y, z in v[:n]], .0021, band)]
         for p in pair:
             p.matrix_world = Matrix.Translation((0, 0, z0)) @ Matrix.Rotation(math.radians(turn), 4, "Z")
         parts += pair
-    w, h, r = .0475, .0635, .012
+    w, h, r, back, front = .0500, .0605, .012, .046, .076
     ring = [(sy * (w - r) + r * math.cos(q), (h - r if sz > 0 else r) + r * math.sin(q))
             for sy, sz, q0 in ((1, 1, 0), (-1, 1, 90), (-1, -1, 180), (1, -1, 270)) for q in np.radians(np.linspace(q0, q0 + 90, 7))]
     n = len(ring)
-    parts.append(mesh("band", [(x, y, z) for x in (-.052, -.012) for y, z in ring], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], band))
-    for x in (-.0495, -.0155):
+    parts.append(mesh("band", [(x, y, z) for x in (back, front) for y, z in ring], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], band))
+    for x in (back + .0025, front - .0035):
         parts.append(mesh("line", [(x + d, y * 1.004, z + (z - h / 2) * .006) for d in (0, .001) for y, z in ring], [(i, (i + 1) % n, n + (i + 1) % n, n + i) for i in range(n)], ink))
     return parts
 
