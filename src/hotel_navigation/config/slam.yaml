@@ -15,8 +15,8 @@ slam_toolbox:
     stack_size_to_use: 40000000
     enable_interactive_mode: false
 
-    # The picture. A cell needs six readings, 30 % of them hits, to become a wall: that leaves out the odd reading
-    # that falls between a door frame and what lies far behind it.
+    # The picture, shown while driving. A cell needs six readings, 30 % of them hits, to become a wall: that leaves out
+    # the odd reading that falls between a door frame and what lies far behind it. The saved map is drawn by make_map.
     resolution: 0.02
     max_laser_range: 11.5
     min_pass_through: 6
@@ -37,3 +37,7 @@ slam_toolbox:
     angle_variance_penalty: 0.3
     scan_buffer_size: 100
     scan_buffer_maximum_scan_distance: 25.0
+
+    # The position stays within 3 cm of the true one over the whole drive, so there is no loop to close. Closing it all the
+    # same solved every position anew, and moved a map that was right by 13 mm.
+    do_loop_closing: false

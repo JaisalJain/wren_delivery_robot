@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
-"""Maps a world: starts the simulation, drives a fixed route with SLAM Toolbox running, saves the map and checks it.
+"""Maps a world: starts the simulation, drives a fixed route with SLAM Toolbox running, draws the map and checks it.
 
     tools/simrun --time 1500 map -- ros2 run hotel_navigation make_map plain
     tools/simrun --full --time 1500 map -- ros2 run hotel_navigation make_map hotel
 
-The route comes from the floor plan and is steered by SLAM Toolbox's own position, as on a real robot. The result goes
-to src/hotel_navigation/maps, or to --out. Exit code 0 means that no wall in the map is more than 5 cm from the plan.
+The route comes from the floor plan and is steered by SLAM Toolbox's own position, as on a real robot. The map is drawn
+from the scans at those positions (hotel_navigation/map_drawing.py), shifted and turned as a whole to lie straight on the
+plan, because goals are given in the plan's frame. The result goes to src/hotel_navigation/maps, or to --out. Exit code 0
+means that no wall in the map is more than 5 cm from the plan.
 """
 import argparse
 import json
@@ -21,13 +23,15 @@ import numpy as np
 import rclpy
 from geometry_msgs.msg import Twist
 from hotel_layout import ROOT, config, layout
-from hotel_navigation import map_check
+from hotel_navigation import map_check, map_drawing
 from nav_msgs.msg import OccupancyGrid
+from rclpy.duration import Duration
 from rclpy.executors import SingleThreadedExecutor
 from rclpy.node import Node
 from rclpy.parameter import Parameter
-from rclpy.qos import DurabilityPolicy, QoSProfile
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
 from rclpy.time import Time
+from sensor_msgs.msg import LaserScan
 from tf2_ros import Buffer, TransformListener
 
 LIMIT = 0.05
@@ -48,19 +52,36 @@ def route():
 class Mapper(Node):
     def __init__(self):
         super().__init__("make_map", parameter_overrides=[Parameter("use_sim_time", value=True)])
-        self.tf, self.grids, self.trail = Buffer(node=self), [], []
+        self.tf, self.grids, self.scans = Buffer(cache_time=Duration(seconds=3600), node=self), [], []
         self.listener = TransformListener(self.tf, self)
         self.wheels = self.create_publisher(Twist, "/cmd_vel_nav", 1)
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(OccupancyGrid, "/map", self.grids.append, latched)
+        self.create_subscription(LaserScan, "/scan", self.scans.append, qos_profile_sensor_data)
 
     @property
     def now(self):
         return self.get_clock().now().nanoseconds * 1e-9
 
-    def pose(self):
-        t = self.tf.lookup_transform("map", "base_footprint", Time()).transform
+    def pose(self, parent="map", child="base_footprint", when=Time()):
+        t = self.tf.lookup_transform(parent, child, when).transform
         return t.translation.x, t.translation.y, 2 * math.atan2(t.rotation.z, t.rotation.w)
+
+    def drive(self):
+        """A scan every 5 cm or 3 degrees, as (ranges, first angle, step), and where the LiDAR was."""
+        scans, poses, last = [], [], None
+        for m in self.scans:
+            taken = Time.from_msg(m.header.stamp)
+            matched = taken + Duration(seconds=0.4)         # SLAM Toolbox has worked the scan in by then
+            if not (self.tf.can_transform("odom", m.header.frame_id, taken) and self.tf.can_transform("map", "odom", matched)):
+                continue
+            x, y, yaw = self.pose("odom", m.header.frame_id, taken)
+            if last and math.dist((x, y), last[:2]) < 0.05 and abs(math.remainder(yaw - last[2], math.tau)) < 0.05:
+                continue
+            last = x, y, yaw
+            scans.append((m.ranges, m.angle_min, m.angle_increment))
+            poses.append(map_drawing.together(self.pose("map", "odom", matched), last))
+        return scans, poses
 
     def send(self, forward, turn):
         m = Twist()
@@ -81,10 +102,7 @@ class Mapper(Node):
 
     def steer(self, step):
         while True:
-            x, y, yaw = self.pose()
-            if not self.trail or math.dist(self.trail[-1], (x, y)) > 0.05:
-                self.trail.append((x, y))
-            order = step(x, y, yaw)
+            order = step(*self.pose())
             if order is None:
                 break
             self.send(*order)
@@ -142,7 +160,8 @@ def main():
         me.pause(8.0)               # the last scans are worked in
         seen = len(me.grids)
         me.wait(lambda: len(me.grids) >= seen + 2, "the finished map", 180)
-        grid = me.grids[-1]
+        theirs = me.grids[-1]
+        scans, poses = me.drive()
     finally:
         for p in reversed(programs):
             p.send_signal(signal.SIGINT)
@@ -152,19 +171,25 @@ def main():
             except subprocess.TimeoutExpired:
                 p.terminate()
 
-    cells = np.array(grid.data, np.int16).reshape(grid.info.height, grid.info.width)
-    cell, corner = grid.info.resolution, grid.info.origin.position
-    raw = map_check.compare(cells, cell, (corner.x, corner.y, 0.0))
+    cell, corner = theirs.info.resolution, theirs.info.origin.position
+    numbers = {}
     # SLAM Toolbox publishes the centre of the first cell as if it were its corner
-    origin = (corner.x - cell / 2, corner.y - cell / 2, 0.0)
-    map_check.write_map(args.out / args.world, cells, cell, origin)
-    numbers = map_check.compare(cells, cell, origin)
-    map_check.draw(cells, cell, origin, proof / f"map_{args.world}.png", numbers, np.array(me.trail))
-    (proof / f"map_{args.world}.json").write_text(json.dumps({"map": numbers, "as published by SLAM Toolbox": raw, "drive_s": took}, indent=1))
-    print("as published:", json.dumps(raw))
-    print("saved map:   ", json.dumps(numbers))
+    numbers["drawn by SLAM Toolbox"] = map_check.compare(np.array(theirs.data, np.int16).reshape(theirs.info.height, theirs.info.width), cell,
+                                                         (corner.x - cell / 2, corner.y - cell / 2, 0.0))
+    grid, origin = map_drawing.draw(scans, poses, cell)
+    numbers["before laying it straight"] = map_check.compare(grid, cell, origin)
+    move = map_drawing.correction(scans, poses)
+    poses = [map_drawing.together(move, p) for p in poses]
+    grid, origin = map_drawing.draw(scans, poses, cell)
+    numbers["map"] = map_check.compare(grid, cell, origin)
+    map_check.write_map(args.out / args.world, grid, cell, origin)
+    map_check.draw(grid, cell, origin, proof / f"map_{args.world}.png", numbers["map"], np.array(poses))
+    moved = {"x": float(move[0]), "y": float(move[1]), "degrees": math.degrees(move[2])}
+    (proof / f"map_{args.world}.json").write_text(json.dumps({**numbers, "laid straight by": moved, "scans": len(scans), "drive_s": took}, indent=1))
+    for name, found in {**numbers, "laid straight by": moved}.items():
+        print(f"{name + ':':27}", json.dumps(found))
     sys.stdout.flush()
-    return 0 if numbers["worst"] <= LIMIT else 1
+    return 0 if numbers["map"]["worst"] <= LIMIT else 1
 
 
 if __name__ == "__main__":
