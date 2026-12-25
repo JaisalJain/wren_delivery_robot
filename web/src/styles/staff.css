@@ -1,0 +1,116 @@
+:root { --key: 38px; --time: 24px; --text: 19px; --small: 17px; }
+.desk { height: 100dvh; min-height: 700px; }
+.desk .notice { text-align: left; }
+.battery { font-size: var(--small); color: var(--walnut-pale); }
+.battery.low { color: var(--rust); font-weight: 600; }
+.desk-lost .notice { color: var(--rust); font-weight: 600; }
+
+.desk-main { display: grid !important; grid-template: 'slip where' minmax(0, 1fr) 'slip queue' auto / minmax(380px, 36%) 1fr; gap: 20px 48px; padding-top: 18px; }
+
+/* ---- the slip ---- */
+.slip { grid-area: slip; display: flex; flex-direction: column; background: var(--slip); padding: 34px 38px 32px; overflow: auto; }
+.slip h1 span { display: block; font-size: 32px; }
+.slip h1 strong { display: block; font-weight: 400; font-size: 200px; line-height: .92; margin: 6px 0 22px -6px; }
+.slip .items li { font-size: 34px; }
+.slip .items.many li { font-size: 29px; }
+.slip-text { margin-top: 18px; max-width: 26em; }
+.slip-text.first { color: var(--rust); font-weight: 600; }
+.slip-foot { margin-top: auto; padding-top: 24px; }
+.slip-foot .main-button { width: 100%; min-height: 84px; font-size: 32px; text-align: center; margin-bottom: 6px; }
+.slip-foot .problem { margin-bottom: 14px; }
+.slip-none { background: none; padding: 30px 0 0; }
+.slip-none h1 { font-size: 56px; }
+.slip-alarm { background: var(--rust); color: var(--paper); }
+.slip-alarm h1 { font-size: 76px; }
+.slip-alarm .slip-text { font-size: 23px; }
+.slip-alarm .problem { color: inherit; }
+.slip-alarm .main-button { background: var(--paper); color: var(--walnut); }
+.slip-alarm :focus-visible { outline-color: var(--paper); }
+
+/* ---- where Wren is ---- */
+.where { grid-area: where; position: relative; min-height: 280px; }
+.where .plan { position: absolute; inset: 0; }
+.where .note { margin-top: 10px; font-size: var(--small); }
+
+/* ---- the two lists ---- */
+.queue { grid-area: queue; display: grid; grid-template-columns: 1fr 1fr; gap: 40px; min-height: 236px; max-height: 46vh; }
+.queue.mostly-waiting { grid-template-columns: 1.7fr 1fr; }
+.queue.mostly-back { grid-template-columns: 1fr 1.7fr; }
+.queue section { overflow: auto; }
+.queue h2 span { float: right; }
+.queue h2 { font-size: 26px; padding-bottom: 8px; border-bottom: 1.5px solid var(--walnut); }
+.queue .none { padding-top: 14px; color: var(--walnut-pale); }
+.queue li { display: grid; grid-template: 'room what when act' auto / 62px 1fr auto auto; column-gap: 16px; align-items: center; min-height: 60px; padding: 4px 0; }
+.queue .room-number { font: 400 32px/1 var(--serif); }
+.queue .what { line-height: 1.25; text-wrap: balance; }
+.queue .what em { display: block; font-style: normal; font-weight: 600; }
+.queue .needs_staff { color: var(--rust); }
+.queue .room-number { grid-area: room; }
+.queue .what { grid-area: what; }
+.queue .when { grid-area: when; font-size: var(--small); color: var(--walnut-pale); white-space: nowrap; }
+.queue .text-button, .queue .ask { grid-area: act; justify-content: flex-end; }
+.queue .text-button { text-align: right; }
+
+/* ---- passcode ---- */
+.passcode { position: relative; display: flex; gap: 12px; margin-top: 34px; width: max-content; }
+.passcode input { position: absolute; inset: 0; opacity: 0; width: 100%; font-size: 24px; border: 0; }
+.sign-in { display: grid !important; grid-template-columns: auto auto; justify-content: start; align-content: start; gap: 48px 110px; padding-top: 11vh; }
+.sign-in-words { padding-top: 14px; }
+.sign-in-words p { margin-top: 22px; max-width: 24em; }
+.pad { display: grid; grid-template-columns: repeat(3, 108px); gap: 14px; }
+.pad-key { height: 92px; border: 1.5px solid var(--walnut); background: var(--slip); font: 400 50px/1 var(--serif); text-align: center; transition: background-color .15s; }
+.pad-key:active { background: var(--travertine); }
+.pad-0 { grid-column: 2; }
+.pad-back { border-color: transparent; background: none; font: 600 var(--small)/1 var(--sans); }
+.passcode .square { width: 64px; height: 72px; }
+.passcode .square.next { border-width: 3px; }
+.passcode .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--green); }
+.passcode.resting .square { border-width: 1.5px; border-color: var(--walnut-pale); background: transparent; }
+
+@media (max-width: 1279px) and (orientation: landscape) {
+  .desk-main { grid-template-columns: minmax(340px, 34%) 1fr; column-gap: 34px; }
+  .slip { padding: 22px 28px 14px; }
+  .slip-none { padding: 22px 0 0; }
+  .slip-none h1 { font-size: 48px; }
+  .slip-foot { padding-top: 16px; }
+  .slip-text { margin-top: 12px; }
+  .slip h1 span { font-size: 29px; }
+  .slip h1 strong { font-size: 140px; margin-bottom: 14px; }
+  .slip .items li { font-size: 29px; }
+  .slip .items.many li { font-size: 25px; }
+  .slip-foot .main-button { font-size: 28px; padding: 0 16px; }
+  .queue { gap: 28px; }
+  .queue li { grid-template: 'room what act' auto 'when what act' auto / 70px 1fr auto; column-gap: 12px; }
+  .queue .room-number { font-size: 29px; }
+  .where { --key: 32px; }
+}
+@media (orientation: portrait) {
+  /* Upright, a busy evening makes the page longer. The lists never scroll inside it. */
+  .desk { height: auto; min-height: 100dvh; }
+  .queue section { overflow: visible; }
+  .sign-in { grid-template-columns: 1fr; padding-top: 6vh; }
+  .desk-main { grid-template: 'slip' auto 'where' minmax(236px, 1fr) 'queue' auto / 1fr; }
+  .queue li { grid-template: 'room what act' auto 'when what act' auto / 70px 1fr auto; min-height: 52px; }
+  .slip { overflow: visible; display: grid; grid-template-columns: auto 1fr; column-gap: 56px; padding: 28px 34px 26px; }
+  .slip h1 strong { font-size: 170px; margin-bottom: 0; }
+  .slip .items { align-self: center; }
+  .slip .items li { font-size: 30px; }
+  .slip-text, .slip-foot { grid-column: 1 / -1; }
+  .slip-text { margin-top: 12px; }
+  .slip-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 0 30px; padding-top: 20px; }
+  .slip-foot .main-button { flex: 1 1 320px; width: auto; min-height: 76px; margin: 0; }
+  .slip-foot .problem { flex-basis: 100%; }
+  .slip-foot:empty { display: none; }
+  .slip-none { padding: 22px 0 10px; }
+  .slip-alarm h1, .slip h1:only-of-type:not(:has(strong)) { grid-column: 1 / -1; }
+  .queue { max-height: none; min-height: 190px; }
+}
+@media (orientation: portrait) and (max-height: 1100px) {
+  .desk-main { gap: 14px; padding-top: 10px; grid-template-rows: auto minmax(212px, 1fr) auto; }
+  .slip { padding: 20px 30px; }
+  .slip h1 strong { font-size: 140px; }
+  .slip .items.many li { font-size: 26px; }
+  .slip-foot { padding-top: 14px; }
+  .slip-foot .main-button { min-height: 68px; }
+  .queue { min-height: 120px; }
+}
