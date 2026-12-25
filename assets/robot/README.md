@@ -13,8 +13,8 @@ Metres, unless a table says millimetres. Axes: x forward, y left, z up. Origin: 
 ## Parts
 | Part | File | Origin, from Wren's own origin | Size, mm | Triangles |
 | --- | --- | --- | --- | --- |
-| `body` | `wren_body.glb` | (0, 0, 0) | 534 x 414 x 536 | 42,833 |
-| `metal_body` | `wren_metal_body.glb` | (0, 0, 0) | 518 x 412 x 548 | 15,721 |
+| `body` | `wren_body.glb` | (0, 0, 0) | 534 x 414 x 536 | 44,006 |
+| `metal_body` | `wren_metal_body.glb` | (0, 0, 0) | 518 x 412 x 548 | 14,548 |
 | `glass` | `wren_glass.glb` | (0, 0, 0) | 73 x 280 x 125 | 900 |
 | `wheel` | `wren_wheel.glb` | (0, 0.179, 0.075); (0, -0.179, 0.075) | 150 x 34 x 150 | 4,672 |
 | `metal_wheel` | `wren_metal_wheel.glb` | (0, 0.179, 0.075); (0, -0.179, 0.075) | 110 x 30 x 110 | 2,128 |

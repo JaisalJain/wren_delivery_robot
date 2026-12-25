@@ -278,7 +278,7 @@ def build(style="stereo", film=False):
     turret(P, S)
     wheel(P)
     caster(P["caster"])
-    lettering(metal, S)
+    lettering(body, S)
     body.merge(metal.take("dark"))                          # screw slots: only brass stays in the metal parts
     metal.tidy()
     return P
@@ -617,7 +617,8 @@ def caster(g):
     tube(g, [(-0.012, 0, 0), (-0.004, 0, 0.0200), (0, 0, 0.0330)], 0.0026, "dark_metal", n=8)
 
 
-def lettering(metal, S):
-    """The hotel's name on the left side, low and towards the back, where it reads from standing height."""
+def lettering(body, S):
+    """The hotel's name on the left side, low and towards the back, where it reads from standing height. Filled dark: brass that mirrors
+    a pale room cannot be read on ivory."""
     plane = Plane((-0.1280, 0.18475, 0.1827), (-1, 0, 0), unit((0, -0.0165, 0.0317)))
-    text(metal, plane, "The Solenne", 0.0185, (0, 0), "metal_brass", LETTERS, raised=0.0007, spacing=1.06, resolution=2)
+    text(body, plane, "The Solenne", 0.0185, (0, 0), "leather_dark", LETTERS, raised=0.0007, spacing=1.06, resolution=2)
