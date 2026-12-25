@@ -11,7 +11,7 @@ from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription
 from launch.conditions import IfCondition
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from launch.substitutions import LaunchConfiguration, PythonExpression
-from launch_ros.actions import Node, SetParameter
+from launch_ros.actions import SetParameter
 
 
 def include(package, name, condition=None, **arguments):
@@ -25,7 +25,6 @@ def generate_launch_description():
     mapping = PythonExpression(["'", arg("mode"), "' == 'mapping'"])
     navigating = PythonExpression(["'", arg("mode"), "' == 'navigation'"])
     serving = PythonExpression(["'", arg("mode"), "' == 'navigation' and '", arg("delivery"), "' == 'true'"])
-    view = Path(get_package_share_directory("hotel_bringup")) / "rviz" / "hotel.rviz"
     return LaunchDescription([
         DeclareLaunchArgument("world", default_value="hotel", choices=["plain", "hotel"],
                               description="the finished hotel, or the plain test world with the same dimensions"),
@@ -45,6 +44,5 @@ def generate_launch_description():
         include("hotel_navigation", "navigation.launch.py", IfCondition(navigating), world=arg("world")),
         include("hotel_perception", "perception.launch.py", IfCondition(navigating)),
         include("hotel_delivery", "delivery.launch.py", IfCondition(serving)),
-        Node(package="rviz2", executable="rviz2", arguments=["-d", str(view)], condition=IfCondition(arg("rviz")),
-             output="log"),
+        include("hotel_bringup", "rviz.launch.py", IfCondition(arg("rviz"))),
     ])

@@ -19,5 +19,5 @@ Visualization Manager:
     - {Class: rviz_default_plugins/SetInitialPose, Topic: {Value: /initialpose, Durability Policy: Volatile, Reliability Policy: Reliable, Depth: 5, History Policy: Keep Last}}
     - {Class: rviz_default_plugins/SetGoal, Topic: {Value: /goal_pose, Durability Policy: Volatile, Reliability Policy: Reliable, Depth: 5, History Policy: Keep Last}}
   Views:
-    Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Current View, Angle: 0, Scale: 38, X: 14.5, Y: 2.5, Target Frame: <Fixed Frame>}
+    Current: {Class: rviz_default_plugins/TopDownOrtho, Name: Current View, Angle: 0, Scale: 32, X: 14.6, Y: 3.6, Target Frame: <Fixed Frame>}
 Window Geometry: {Width: 1400, Height: 860}
