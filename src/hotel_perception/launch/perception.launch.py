@@ -5,7 +5,7 @@ from pathlib import Path
 from ament_index_python.packages import get_package_share_directory
 from hotel_layout import config, layout
 from launch import LaunchDescription
-from launch_ros.actions import Node
+from launch_ros.actions import Node, SetParameter
 
 
 def tag_parameters():
@@ -41,6 +41,7 @@ def dock_tag_parameters():
 def generate_launch_description():
     settings = Path(get_package_share_directory("hotel_perception")) / "config"
     return LaunchDescription([
+        SetParameter("use_sim_time", True),
         Node(package="apriltag_ros", executable="apriltag_node", name="apriltag", output="screen",
              parameters=[str(settings / "apriltag.yaml"), tag_parameters()],
              remappings=[("image_rect", "/camera/image_raw"), ("detections", "/detections")]),
