@@ -1,0 +1,7 @@
+# On top of ROS 2 Jazzy, NumPy, SciPy and pytest:
+#   python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r tests/requirements.txt
+playwright          # drives the installed Google Chrome; no browser download is needed
+requests
+websockets
+fastapi             # only for the stand-in service
+uvicorn

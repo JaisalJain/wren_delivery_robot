@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Stand-in</title>
+<style>body{font:18px serif;margin:16px;background:#E9E1D3;color:#4A2F20}button{min-width:56px;min-height:56px;margin:4px;font:inherit}
+svg{width:100%;height:220px}.small button{min-height:30px;height:30px;padding:0}</style>
+<main id="m"></main>
+<script>
+/* The plainest page that keeps the agreement on data-testid names. Used only to prove the browser tests. */
+const FAULT = "";
+const main = document.getElementById("m"), room = (location.pathname.match(/\/room\/(\d+)/) || [])[1], key = new URLSearchParams(location.search).get("key") || "";
+const el = (tag, id, text, data = {}) => { const e = document.createElement(tag); if (id) e.dataset.testid = id; if (text !== undefined) e.textContent = text;
+  for (const [k, v] of Object.entries(data)) e.dataset[k] = v; return e; };
+const button = (id, text, act) => { const b = el("button", id, text); b.onclick = act; return b; };
+const clock = s => s == null ? "" : `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+if (FAULT === "small_buttons") document.body.className = "small";
+if (FAULT === "fetches_font") { const l = document.createElement("link"); l.rel = "stylesheet"; l.href = "https://fonts.example.com/css"; document.head.append(l); }
+let shown = "", last = null, rung = null, fresh = null, note = "", cart = {}, lost = false, menu = [], plan = null, sending = false;
+async function call(path, body) {
+  const r = await fetch(path, { method: body === undefined ? "GET" : "POST", headers: { "Content-Type": "application/json", ...(room ? { "X-Room": room, "X-Room-Key": key } : {}) },
+    body: body === undefined ? undefined : JSON.stringify(body) }).catch(() => null);
+  const data = r ? await r.json().catch(() => ({})) : {};
+  note = r && r.ok ? "" : FAULT === "shows_codes" ? `Error: ${data.error}` : data.message || "That did not work. Please try again.";
+  return { ok: r && r.ok, status: r && r.status, data };
+}
+function chime() { const a = new AudioContext(), o = a.createOscillator(); o.connect(a.destination); o.start(); o.stop(a.currentTime + 0.4); }
+function draw(name, parts) { shown = name; main.replaceChildren(...parts, ...(note ? [el("p", "notice", note)] : []), ...(lost && FAULT !== "stays_quiet_offline" ? [el("p", "connection-lost", "We have lost touch with the hotel for a moment. This page will come back by itself.")] : [])); }
+const SAY = { received: "Your order is with our staff.", being_prepared: "Our staff are loading Wren.", on_the_way: "Wren is on its way to you.", arrived: "Wren is at your door.",
+  delivered: "Enjoy. Wren is on its way home.", not_collected: "Wren has taken your things back. Our staff will call you.", needs_staff: "Wren could not reach your door. Our staff will bring your order.", cancelled: "Your order is cancelled." };
+// The menu is shown again only for the order that the guest has put aside, not for a newer one from the room's other iPad.
+const aside = o => fresh !== null && (FAULT === "ignores_other_ipad" || fresh === o.id);
+function guest() {
+  const o = last && last.order;
+  if (!o || aside(o)) return draw("menu", [el("h1", "", "What may we bring you?"), ...menu.map(i => button(`item-${i.id}`, `${i.name} ${cart[i.id] || ""}`, () => { cart[i.id] = (cart[i.id] || 0) + 1; guest(); })),
+    button("place-order", "Send my order", async () => { if (sending && FAULT !== "double_button") return; sending = true;
+      await call("/api/orders", { items: Object.entries(cart).map(([id, count]) => ({ id, count })) }); sending = false; if (!note) { fresh = null; cart = {}; } guest(); })]);
+  const line = el("p", "status-line", (o.status === "received" && o.ahead ? `There ${o.ahead === 1 ? "is one order" : `are ${o.ahead} orders`} before yours. ` : "") + SAY[o.status]);
+  if (o.status === "arrived") { if (rung !== o.id) { rung = o.id; if (FAULT !== "no_chime") chime(); }
+    const a = el("section", "arrival"); a.append(line, el("p", "countdown", clock(last.pickup_seconds_left)), button("collected", "Got it", async () => { await call(`/api/orders/${o.id}/collected`, {}); guest(); })); return draw("arrival", [a]); }
+  if (!o.open) return draw("ended", [line, button("order-again", "Order something else", () => { fresh = o.id; guest(); })]);
+  const live = el("section", "live"), svg = document.createElementNS("http://www.w3.org/2000/svg", "svg"); svg.dataset.testid = "map"; svg.setAttribute("viewBox", "-1 -11.5 26 16");
+  svg.innerHTML = `<polygon points="${plan.outline.map(([x, y]) => `${x},${-y}`).join(" ")}" fill="none" stroke="#4A2F20" stroke-width=".05"/><circle data-testid="wren" cx="${last.robot.x}" cy="${-last.robot.y}" r=".3"/>`;
+  live.append(line, svg); if (o.status === "on_the_way" && (last.eta_s || FAULT === "says_no_time_left")) live.append(el("p", "time-left", `About ${clock(last.eta_s || 0)}`));
+  if (["received", "being_prepared"].includes(o.status)) live.append(button("cancel-order", "Cancel", async () => { await call(`/api/orders/${o.id}/cancel`, {}); guest(); }));
+  draw("live", [live]);
+}
+let pin = "";
+function pad() { draw("pad", [el("p", "", "•".repeat(pin.length)), ...[1, 2, 3, 4, 5, 6, 7, 8, 9, 0].map(d => button(`pin-${d}`, d, async () => { pin += d; if (pin.length < 6) return pad();
+  const r = await call("/api/staff/login", { passcode: pin }); pin = ""; const said = note; note = ""; if (r.ok) return connect(); pad(); main.append(el("p", "pin-error", said)); })), ]); }
+function board() {
+  const b = el("section", "board"), r = last.robot; b.append(el("p", "robot-state", r.detail, { state: r.state }));
+  if (r.state === "NEEDS_HELP") b.append(button("retry-docking", "Try docking again", () => call("/api/staff/robot/retry_docking", {})));
+  for (const o of last.orders) { const row = el("div", "order", `Room ${o.room}: ${o.items.map(i => `${i.count} ${i.name}`).join(", ")} `, { orderId: o.id, room: o.room, status: o.status });
+    const act = (id, text) => row.append(button(id, text, () => call(`/api/staff/orders/${o.id}/${id}`, {})));
+    if (o.status === "being_prepared" && r.order_id === o.id && r.state === "WAITING_FOR_LOAD") act("loaded", "Loaded, send Wren");
+    if (["received", "being_prepared"].includes(o.status)) act("cancel", "Cancel"); if (!o.open) act("clear", "Clear"); b.append(row); }
+  b.append(button("sign-out", "Sign out", async () => { await call("/api/staff/logout", {}); location.reload(); })); draw("board", [b]);
+}
+function connect() {
+  const s = new WebSocket(`ws://${location.host}` + (room ? `/ws/room?room=${room}&key=${encodeURIComponent(key)}` : "/ws/staff"));
+  let before = "";
+  s.onmessage = m => { lost = false; last = JSON.parse(m.data); const now = m.data; if (now !== before) { before = now; if (!(shown === "menu" && (!last.order || aside(last.order)))) room ? guest() : board(); } else return; };
+  s.onclose = e => { if (e.code === 4403) { draw("bad", [el("p", "bad-key", "This page does not belong to a room. Please call the front desk.")]); if (FAULT !== "knocks_again") return; }
+    if (e.code === 4401) return pad(); if (e.code !== 4403) { lost = true; if (last) room ? guest() : board(); } setTimeout(connect, 500); };
+}
+(async () => { if (room) { menu = (await call("/api/menu")).data.items; plan = (await call("/api/map")).data; const c = await call("/api/orders/current"); note = ""; if (c.ok) { last = { order: c.data.order, robot: { x: 0, y: 0 } }; guest(); } } connect(); })();
+</script></html>
