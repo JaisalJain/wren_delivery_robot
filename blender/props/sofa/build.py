@@ -19,6 +19,5 @@ if __name__ == "__main__":
     c = soft.kit.collection("sofa", f"Sofa, {W} x {D} x {H} m, seat {soft.SEAT_TOP}. Origin: middle of its back, on the floor. Front faces -Y.")
     soft.seating(c, "sofa", W, D, H, "fabric_mohair_rust", 11, cushions=2,
                  dents=[(.40, .36, .032), (-.60, .32, .014)],
-                 scatter=[("fabric_mohair_moss", (.40, .40), .115, (-.700, -.182, .594), 13, 5, 4),
-                          ("fabric_linen_curtain", (.40, .40), .110, (.690, -.184, .592), 13, -6, -5)])
+                 tight=soft.size("lobby_sofa_back")[1], bolsters=("fabric_mohair_moss", .46, .066))
     soft.kit.finish(OUT, [c])

@@ -21,7 +21,7 @@ if __name__ == "__main__":
     soft.kit.start(OUT)
     note = "Armchair, {} x {} x {} m. Origin: middle of its footprint, on the floor. Front faces -Y."
     done = [soft.kit.collection(n, note.format(W, D, h)) for n, h in (("west", H), ("east", H), ("room", ROOM_H))]
-    club = dict(arm=.150, frame=.042, soft=.054, crown=.040, lean=4.0, shift=D / 2, scale=1.3, arm_round=.055)
+    club = dict(arm=.150, tight=soft.size("armchair_west_back")[0], rake=.012, shift=D / 2, scale=1.3, arm_round=.055)
     soft.seating(done[0], "armchair_west", W, D, H, "fabric_mohair_moss", 31, dents=[(.02, .33, .028)], **club)
     soft.seating(done[1], "armchair_east", W, D, H, "fabric_mohair_moss", 47, dents=[(-.03, .35, .017)], **club)
     soft.seating(done[2], "armchair_room", W, D, ROOM_H, "fabric_linen_curtain", 63, dents=[(.01, .33, .020)], arm=.115, arm_top=.540, leg=.165, base=.270,

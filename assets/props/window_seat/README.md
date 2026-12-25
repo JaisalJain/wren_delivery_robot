@@ -4,12 +4,12 @@ Metres; the origin is on the wall line at the floor, the front faces -Y. Sizes c
 
 | Collection in `window_seat.blend` | What | Triangles |
 | --- | --- | --- |
-| `alcove` | Walnut bench 2.0 x 0.5 x 0.45 with panels, moss pad, four leaning cushions, two curtains | 14,926 |
-| `wing_curtains` | Pair for the wing's end window | 6,508 |
-| `room_curtains` | Pair for rooms 101 and 107, origin at the middle of the window | 5,356 |
+| `alcove` | Walnut bench 2.0 x 0.5 x 0.45 with panels, moss pad, four square cushions, two curtains | 16,300 |
+| `wing_curtains` | Pair for the wing's end window | 6,292 |
+| `room_curtains_101`, `room_curtains_107` | A pair for each open room, origin at the middle of the window | 7,500 each |
 
 - Each curtain hangs on its own short brass pole, so nothing leaves its box in the layout.
-- `room_curtains` fits both rooms. The boxes of room 101 lie 0.10 m further in, so there the curtains stand 0.10 m clear of the window.
+- Curtains and end cushions fill their boxes: at the LiDAR's height (0.60 m) every fold lies within 30 mm of the box.
 - The bench's ends rise to 0.555 m to hold the cushions; that is below the LiDAR's height (0.60 m).
 
 ```bash

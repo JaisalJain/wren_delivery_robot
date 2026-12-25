@@ -147,6 +147,19 @@ class Cloth(kit.Skin):
             self.put(P, U, M, bend)
         pipes.tube(side(1, 1.0), pipe, M, bend)
 
+    def bolster(self, pipes, M, long, r, seed, n=26, pipe=.0040):
+        """A round cushion about its own middle, lying along its own z: flat gathered ends with a button, piping round their edges."""
+        a, half = np.arange(n) * 2 * math.pi / n, long / 2
+        ends = [(.0, -.006), (.10, -.0075), (.14, -.0020), (.45, .0045), (.80, .0040), (.95, .0010)]          # share of the radius, how far it swells out
+        line = [(r * k, -half - out) for k, out in ends] + [(r, -half + .004)]
+        line += [(r * (1 + .035 * math.sin(math.pi * k / 7)), -half + long * k / 7) for k in range(1, 7)] + [(x, -z) for x, z in line[::-1]]
+        run = np.concatenate([[0], np.cumsum(np.hypot(*np.diff(np.array(line), axis=0).T))])
+        ring = lambda q, z: np.column_stack([q * np.cos(a), q * np.sin(a), z + 0 * a])
+        folds = lambda q: 1 + .012 * np.sin(5 * a + seed) * (q / r) + .008 * np.sin(11 * a + 2 * seed) * (q / r)
+        self.put([ring(q * folds(q), z) for q, z in line], [[(u, v) for u in np.linspace(0, 2 * math.pi * r, n + 1)] for v in run], M)
+        for s in (-1, 1):
+            pipes.tube(ring(r * .985 * folds(r), s * (half - .001)), pipe, M)
+
     def sheet(self, top, uv, thick, M=Matrix(), bend=None):
         """Cloth with a thickness: a grid of points seen from outside, (columns) x (rows) pointing out."""
         top = np.asarray(top, float)
@@ -173,8 +186,11 @@ def feet(wood, metal, places, high, n=14):
 
 
 def seating(coll, name, w, d, h, cloth, seed, cushions=1, arm=.19, arm_top=.548, leg=.110, base=.250, frame=.050, soft=.066, crown=.046,
-            lean=5.0, dents=(), scatter=(), shift=0.0, scale=1.0, throw=None, arm_round=.062):
-    """A sofa or chair with loose cushions, its back along y = 0. dents: (x, depth from the front, how deep) where somebody sat."""
+            lean=5.0, dents=(), scatter=(), shift=0.0, scale=1.0, throw=None, arm_round=.062, tight=0.0, rake=.014, bolsters=None):
+    """A sofa or chair, its back along y = 0. dents: (x, depth from the front, how deep) where somebody sat.
+    tight: depth of an upholstered back over the full width, flat enough for the LiDAR to see it where its box is; its front leans back by
+    `rake` at the top. Without it the back has loose cushions. bolsters: (finish, length, radius) of the round cushions along the arms."""
+    frame = tight - .020 if tight else frame
     rng = np.random.default_rng(seed)
     body, soft_, pipes = Cloth(name + "b", True), Cloth(name + "c", True), Cloth(name + "p", True)
     wood, metal = kit.Skin(name + "w", True), kit.Skin(name + "m", True)
@@ -192,10 +208,24 @@ def seating(coll, name, w, d, h, cloth, seed, cushions=1, arm=.19, arm_top=.548,
             - np.stack([0 * p[..., 0], np.clip(p[..., 1] - high * .3, 0, 1) * .035 * np.sin(np.clip(p[..., 2] / long, 0, 1) * math.pi), 0 * p[..., 0]], -1)
         M = S @ Matrix.Translation((sx * (w / 2 - arm / 2 - .005), -frame - .008, leg + high / 2)) @ FRONT
         body.boxed(pipes, M, arm - .014, high, long, .009, (.012, .012, arm_round, arm_round), flat, rows=4, band=fine(8), bulge=.0035, per_m=20 * scale, corner=5, piped=(0, 1), pipe=.0042)
-    tall = h - .030 - leg
-    body.boxed(pipes, S @ Matrix.Translation((0, -.005, leg + tall / 2)) @ FRONT, w - .014, tall, frame, .003, (.010, .010, .034, .034),
-               lambda p: p - np.stack([0 * p[..., 0], np.clip(p[..., 1], 0, 1) * .012 * np.cos(p[..., 0] / w * math.pi), 0 * p[..., 0]], -1),
-               rows=3, band=3, bulge=.004, per_m=9 * scale, piped=(0, 1))
+    tall, back = h - .030 - leg, (w - .014) / cushions
+    for k in range(cushions if tight else 0):
+        high = h - .015 - leg
+
+        def upright(p, k=k):
+            p, out = p.copy(), np.clip(p[..., 2] / (frame + .005), 0, 1)
+            up = np.clip((p[..., 1] + leg + high / 2 - SEAT_TOP) / (h - SEAT_TOP), 0, 1)
+            p[..., 2] -= out * (rake * up + .0012 + wander(p, .30, .0011, seed + 60 + k))
+            p[..., 1] += np.clip(p[..., 1] / high * 2, 0, 1) ** 4 * .005 * np.cos(p[..., 0] / back * math.pi)
+            return p
+        inner_ = [.034 if s * (k - (cushions - 1) / 2) >= (cushions - 1) / 2 else .012 for s in (1, -1)]        # round only at the outer top corners
+        soft_.boxed(pipes, S @ Matrix.Translation(((k - (cushions - 1) / 2) * back, -.005, leg + high / 2)) @ FRONT, back - (.002 if cushions > 1 else 0), high, frame + .005,
+                    .009, (.010, .010, *inner_), upright, rows=fine(8), band=4, bulge=.004, per_m=24 * scale, corner=4, piped=(1, 1), pucker=.0026, full=4,
+                    off=(rng.uniform(0, 3), rng.uniform(0, 3)))
+    if not tight:
+        body.boxed(pipes, S @ Matrix.Translation((0, -.005, leg + tall / 2)) @ FRONT, w - .014, tall, frame, .003, (.010, .010, .034, .034),
+                   lambda p: p - np.stack([0 * p[..., 0], np.clip(p[..., 1], 0, 1) * .012 * np.cos(p[..., 0] / w * math.pi), 0 * p[..., 0]], -1),
+                   rows=3, band=3, bulge=.004, per_m=9 * scale, piped=(0, 1))
 
     # Seat cushions, a little lower where somebody sat, the front edge giving way
     each = 2 * inner / cushions
@@ -219,7 +249,7 @@ def seating(coll, name, w, d, h, cloth, seed, cushions=1, arm=.19, arm_top=.548,
     # Back cushions, thicker below than above, with corners that stand up a little
     low = SEAT_TOP - .034                                          # they stand a little in the seat
     tall, a = h - .012 - low, math.radians(lean)
-    for k in range(cushions):
+    for k in range(0 if tight else cushions):
         x = -inner + each * (k + .5)
 
         def slump(p, k=k):
@@ -240,6 +270,13 @@ def seating(coll, name, w, d, h, cloth, seed, cushions=1, arm=.19, arm_top=.548,
         bow = lambda p, side=side: p + np.stack([0 * p[..., 0], 0 * p[..., 0], -.35 * (p[..., 1] / side[1]) ** 2 * .05 - .012 * (p[..., 0] / side[0] * 2) ** 2], -1)
         c.pillow(c, S @ leaning(at, back, turn, spin), *side, thick, seed + k, bow, rows=fine(7))
         c.make(f"{name}_scatter_{k + 1}", coll, [fabric(stuff)], 75, weigh=False)
+    if bolsters:
+        stuff, long, r = bolsters
+        c = Cloth(name + "r", True)
+        for s in (-1, 1):
+            c.bolster(c, S @ Matrix.Translation((s * (inner - r - .012), -frame - .018 - long / 2, SEAT_TOP - .012 + r)) @ Matrix.Rotation(math.radians(90), 4, "X")
+                      @ Matrix.Rotation(s * .7, 4, "Z"), long, r, seed + s)
+        c.make(name + "_bolsters", coll, [fabric(stuff)], 60, weigh=False)
     if throw:
         folded_throw(coll, name, w, d, arm, arm_top, leg, seed, S, *throw)
     pipes.make(name + "_piping", coll, [velvet], 80, weigh=False)

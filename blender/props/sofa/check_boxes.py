@@ -49,15 +49,15 @@ PIECES = [   # file, collection, where, boxes
     ("lobby_table_rug", "table", placed("low_table"), ["lobby_table"]),
     ("window_seat", "alcove", placed("window_seat"), ["alcove_bench", "alcove_cushions_south", "alcove_cushions_north", "alcove_curtain_south", "alcove_curtain_north"]),
     ("window_seat", "wing_curtains", turn(21.8, B["wing_curtain_west"]["y1"], 0), ["wing_curtain_west", "wing_curtain_east"]),
-    ("window_seat", "room_curtains", turn(B["curtain_101_south"]["x0"], ALONG["room_101_window"], 90), ["curtain_101_south", "curtain_101_north"]),
-    ("window_seat", "room_curtains", turn(ALONG["room_107_window"], B["curtain_107_west"]["y0"], 180), ["curtain_107_west", "curtain_107_east"]),
+    ("window_seat", "room_curtains_101", turn(B["curtain_101_south"]["x0"], ALONG["room_101_window"], 90), ["curtain_101_south", "curtain_101_north"]),
+    ("window_seat", "room_curtains_107", turn(ALONG["room_107_window"], B["curtain_107_west"]["y0"], 180), ["curtain_107_west", "curtain_107_east"]),
     ("branches", "branches", placed("branches"), ["lobby_branches"]),
     ("bed", "bed", placed("bed_101"), ["bed_101", "pillows_101", "headboard_101"]),
     ("bed", "bed", placed("bed_107"), ["bed_107", "pillows_107", "headboard_107"]),
     ("bed", "nightstand", on_solid("nightstand_101", 0, False), ["nightstand_101"]),
     ("bed", "nightstand", on_solid("nightstand_107", -90, False), ["nightstand_107"]),
 ]
-LIMITS = {"sofa": 25000, "west": 15000, "east": 15000, "room": 15000, "lift_doors": 6000, "alcove": 15000 + 8000, "wing_curtains": 8000, "room_curtains": 8000,
+LIMITS = {"sofa": 25000, "west": 15000, "east": 15000, "room": 15000, "lift_doors": 6000, "alcove": 15000 + 8000, "wing_curtains": 8000, "room_curtains_101": 8000, "room_curtains_107": 8000,
           "table+rug": 6000, "branches": 12000, "bed+nightstand": 25000}
 
 

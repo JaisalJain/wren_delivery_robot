@@ -2,8 +2,8 @@
 
     tools/render blender/props/window_seat/build.py
 
-alcove: bench, pad, leaning cushions and its two curtains. wing_curtains: the pair at the wing's end window. room_curtains: the pair of
-rooms 101 and 107, made to fit the boxes of both. All sizes come from config/hotel_layout.yaml; positions follow blender/world/props.yaml.
+alcove: bench, pad, leaning cushions and its two curtains. wing_curtains: the pair at the wing's end window. room_curtains_101
+and _107: the pairs of those rooms. All sizes come from config/hotel_layout.yaml; positions follow blender/world/props.yaml.
 """
 import math
 import sys
@@ -22,47 +22,47 @@ OUT = kit.ROOT / "assets/props/window_seat/window_seat.blend"
 
 
 def curtain(cloth, metal, x0, x1, deep, high, folds, seed):
-    """One drawn-back curtain hanging in folds from a short brass pole on the wall at y = 0. deep: how far its box comes forward."""
+    """One drawn-back curtain on a short brass pole on the wall at y = 0: a full stack of cloth with shallow folds all round, so that the
+    LiDAR sees it where its box is. deep: how far its box comes forward; folds: how many show on a metre."""
     rng = np.random.default_rng(seed)
-    n, wide, top, thick = folds * 10, x1 - x0, high - .046, .004
-    zs = np.array([.004, .10, .32, .62, .95, 1.3, 1.65, 1.95, 2.2, 2.38, top - .13, top - .085, top - .04, top])
-    t = np.linspace(0, 1, n + 1)
-    shift, size, sway = rng.uniform(-1.25, 1.25, (3, folds + 1)), rng.uniform(.42, 1.0, (3, folds + 1)), rng.uniform(-1, 1, (3, 3))
+    top, r, inset = high - .046, .030, .0045
+    zs = np.array([.004, .08, .32, .62, .95, 1.35, 1.75, 2.1, 2.38, top - .13, top - .085, top - .04, top])
+    w, d = x1 - x0 - 2 * inset, deep - 2 * inset - .002
+    path = soft.loop(w, d, (r,) * 4, 400, 12)                       # the outline it fills, seen from above
+    step = np.linalg.norm(np.roll(path, -1, 0) - path, axis=1)
+    run = np.concatenate([[0], np.cumsum(step)])
+    n = round(run[-1] * folds)                                      # folds, each of its own width
+    cuts = np.concatenate([[0], np.cumsum(rng.uniform(.72, 1.28, n))])
+    cuts *= run[-1] / cuts[-1]
+    share = np.array([0, .10, .26, .42, .58, .74, .90])            # points over one fold: close together in its crease
+    s = np.concatenate([a + (b - a) * share for a, b in zip(cuts, cuts[1:])])
+    crease = np.tile(1 - np.sin(np.pi * share) ** .55, n)
+    depth, drift = np.repeat(rng.uniform(.55, 1.0, (3, n)), len(share), axis=1), rng.uniform(-1, 1, (3, n))
     P = []
     for z in zs:
         k = np.clip(z / top, 0, 1) * 2
         i = min(int(k), 1)
         mix = lambda q: q[i] * (1 - (k - i)) + q[i + 1] * (k - i)
-        j = t * folds
-        start = 2 * math.pi * (j + .16 * np.interp(j, np.arange(folds + 1), mix(shift)))
-        near = np.interp(z, (0, .5, 2.2, top - .10, top - .06, top), (1, .92, .80, .52, .40, .46))              # drawn together under the heading
-        amp = near * np.interp(j, np.arange(folds + 1), mix(size))
-        spread = np.interp(z, (0, .4, 1.4, 2.3, top), (1, .95, .84, .92, .98))
-        x = (t - .5) * spread * wide * .90 + .42 * wide / folds * near * .55 * np.sin(2 * start + .4) + .012 * mix(sway)[0] * (t - .2)
-        y = np.sin(start) * amp
-        y = np.sign(y) * np.abs(y) ** .82
-        g = np.stack([np.gradient(x), np.gradient(y * deep / 2)], -1)
-        g /= np.linalg.norm(g, axis=1)[:, None]
-        front = np.stack([x, y * (deep / 2 - .010)], -1)
-        back = front + np.stack([g[:, 1], -g[:, 0]], -1) * -thick
-        q = np.vstack([front, back[::-1]])
-        P.append(np.column_stack([q, np.full(len(q), z)]))
+        at = (s + .010 * np.repeat(mix(drift), len(share)) * np.sin(np.pi * np.tile(share, n))) % run[-1]
+        q = np.column_stack([np.interp(at, run, np.append(path[:, c], path[0, c])) for c in (0, 1)])
+        a = np.column_stack([np.interp((at + .004) % run[-1], run, np.append(path[:, c], path[0, c])) for c in (0, 1)]) - q
+        a /= np.linalg.norm(a, axis=1)[:, None]
+        out = np.column_stack([a[:, 1], -a[:, 0]])
+        full = np.interp(z, (0, .5, .9, 1.5, 2.2, top - .10, top - .06, top), (1, 1, .99, .93, .88, .82, .72, .78))        # drawn together under the heading
+        amp = np.interp(z, (0, .3, .9, 2.2, top - .06, top), (.022, .020, .021, .019, .012, .015))
+        q = (q - out * (amp * crease * mix(depth))[:, None]) * (full, 1 - (1 - full) * 1.6)
+        P.append(np.column_stack([q + ((x0 + x1) / 2, -deep / 2 - .001), np.full(len(q), z)]))
     P = np.array(P)
-    for ax, (lo, hi) in enumerate(((x0 + .003, x1 - .003), (-deep + .004, -.006))):                              # stay inside the box
-        a, b = P[..., ax].min(), P[..., ax].max()
-        k = min(1.0, (hi - lo) / (b - a))
-        P[..., ax] = (P[..., ax] - (a + b) / 2) * k + (lo + hi) / 2
     q = P[0]
     if (q[:, 0] * np.roll(q[:, 1], -1) - np.roll(q[:, 0], -1) * q[:, 1]).sum() < 0:
         P = P[:, ::-1]
-    run = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.vstack([P[4], P[4][:1]]), axis=0), axis=1))]) + rng.uniform(0, 3)
-    cloth.rings(P, np.array([[(u * 2, z * 2) for u in run] for z in zs]))
-    for ring, flip in ((P[-1], False), (P[0], True)):                                                             # close the hem and the heading, piece by piece
-        m = len(ring) // 2
-        for i in range(m - 1):
-            quad = [ring[i], ring[i + 1], ring[2 * m - 2 - i], ring[2 * m - 1 - i]]
-            quad = quad if (np.cross(quad[1] - quad[0], quad[3] - quad[0])[2] > 0) != flip else quad[::-1]
-            cloth.cap(quad, [c[:2] * 2 for c in quad])
+    along = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(np.vstack([P[3], P[3][:1]]), axis=0), axis=1))]) + rng.uniform(0, 3)
+    cloth.rings(P, np.array([[(u * 2, z * 2) for u in along] for z in zs]))
+    for ring, up in ((P[-1], True), (P[0], False)):                 # close the heading and the hem
+        mid = ring.mean(0)
+        rows = np.array([ring, mid + (ring - mid) * .02])
+        rows = rows if up else rows[:, ::-1]
+        cloth.rings(rows, np.array([[(*(c[:2] * 2),) for c in np.vstack([row, row[:1]])] for row in rows]))
     # Pole, finials, bracket, and a glider over each fold
     z, y, r = high - .016, -deep / 2, .0075
     ends = np.array([0, .004, .010, .016, .019, .022])
@@ -72,7 +72,7 @@ def curtain(cloth, metal, x0, x1, deep, high, folds, seed):
     mid = (x0 + x1) / 2
     metal.rod([(mid, y, z), (mid, y / 2, z), (mid, -.003, z)], .0050, 8)
     metal.turned([(.016, .0005, 0), (.016, .003, 1), (.013, .0045, 0), (0, .0045, 0)], 14, (mid, 0, z), axis="y")
-    for x in np.linspace(x0 + .036, x1 - .036, folds):
+    for x in np.linspace(x0 + .036, x1 - .036, max(3, round((x1 - x0) / .06))):
         metal.rod([(x, y, z - .004), (x, y, (z + top) / 2), (x, y, top - .012)], .0016, 4)
 
 
@@ -120,34 +120,40 @@ def alcove(coll):
     cloth.make("window_seat_pad", coll, [soft.fabric("fabric_mohair_moss")], 60, weigh=False)
     pipes.make("window_seat_piping", coll, [soft.fabric("fabric_mohair_moss")], 80, weigh=False)
     k = 0
-    for name, s in (("south", -1), ("north", 1)):           # two cushions at each end
+    for name, s in (("south", -1), ("north", 1)):           # two square cushions side by side at each end, filling their box
         q = B[f"alcove_cushions_{name}"]
-        y, a, c = -(q["x0"] + q["x1"]) / 2 + b["x0"], *sorted((abs(q["y0"] - mid), abs(q["y1"] - mid)))
-        for stuff, side, thick, x, lift, back, spin, slide in (("fabric_mohair_rust", (.40, .365), .105, c - .068, 0, 9, 2, .008), ("fabric_linen_curtain", (.345, .320), .090, a + .084, 0, 17, -4, -.022)):
+        y, near, far = -(q["x0"] + q["x1"]) / 2 + b["x0"], *sorted((abs(q["y0"] - mid), abs(q["y1"] - mid)))
+        wide, tall, thick, puff = q["x1"] - q["x0"] - .018, q["z1"] - high - .012, (far - near - .034) / 2, .016
+        for i, stuff in enumerate(("fabric_mohair_rust",) * 2):
             k += 1
-            if s < 0:
-                spin, slide, stuff = -spin, .4 * slide, {"fabric_mohair_rust": "fabric_linen_curtain"}.get(stuff, "fabric_mohair_rust")
             w = soft.Cloth(f"cushion{k}", True)
-            up = high - .012 + side[1] / 2 * math.cos(math.radians(back))
-            w.pillow(w, soft.leaning((s * x, y + slide, up), back, -90 * s, spin), *side, thick, 70 + k, rows=6, per_m=30)
-            w.make(f"window_seat_cushion_{k}", coll, [soft.fabric(stuff)], 75, weigh=False)
+
+            def settle(p, k=k, tall=tall, wide=wide):       # corners stand up a little, the middle of the top edge gives way
+                p, v = p.copy(), np.clip(2 * p[..., 1] / tall, 0, 1)
+                p[..., 1] -= v ** 3 * .010 * (1 - np.clip(2 * p[..., 0] / wide, -1, 1) ** 4)
+                p[..., 2] += np.clip(p[..., 2] / .08, 0, 1) * (soft.wander(p, .25, .0012, 70 + k) - .0015)
+                return p
+            x = far - .008 - i * (thick + .004)             # the second one leans into the first
+            M = soft.leaning((s * x, y, high - .014 + tall / 2), 0, -90 * s, (-.8, 1.0)[i] * s)
+            w.boxed(w, M, wide, tall - .004, thick, puff, (.026,) * 4, settle, rows=6, band=3, bulge=.004, per_m=26, corner=4, pipe=.0040, full=5, pucker=.003, off=(k * .37, k * .21))
+            w.make(f"window_seat_cushion_{k}", coll, [soft.fabric(stuff)], 60, weigh=False)
     wood.make("window_seat_bench", coll, [kit.hm.load("walnut_solid")["walnut_solid"]], 40)
     veneer.make("window_seat_panels", coll, [kit.hm.load("walnut_veneer")["walnut_veneer"]], 40)
     boxes = [(q["y0"] - mid, q["y1"] - mid, q["x1"] - q["x0"], q["z1"]) for q in (B["alcove_curtain_south"], B["alcove_curtain_north"])]
-    hung(coll, "alcove_curtains", boxes, 21, 4)
+    hung(coll, "alcove_curtains", boxes, 21, 17)
 
 
 if __name__ == "__main__":
     kit.start(OUT)
     note = "Origin: on the wall line, at the floor. Front faces -Y."
     done = [kit.collection(n, f"{what} {note}") for n, what in (("alcove", "Window seat with cushions and curtains."), ("wing_curtains", "Curtains of the wing's end window."),
-                                                                ("room_curtains", "Curtains of rooms 101 and 107."))]
+                                                                ("room_curtains_101", "Curtains of room 101."), ("room_curtains_107", "Curtains of room 107."))]
     alcove(done[0])
     at = WINDOWS["wing_end"]["along"]
-    hung(done[1], "wing_curtains", [(q["x0"] - at, q["x1"] - at, q["y1"] - q["y0"], q["z1"]) for q in (B["wing_curtain_west"], B["wing_curtain_east"])], 33, 5)
-    one, two = WINDOWS["room_101_window"]["along"], WINDOWS["room_107_window"]["along"]
-    s, n, w, e = (B[k] for k in ("curtain_101_south", "curtain_101_north", "curtain_107_west", "curtain_107_east"))
-    in_ = max(one - s["y1"], n["y0"] - one, two - w["x1"], e["x0"] - two)
-    out = min(one - s["y0"], n["y1"] - one, two - w["x0"], e["x1"] - two)
-    hung(done[2], "room_curtains", [(a, b, s["x1"] - s["x0"], s["z1"]) for a, b in ((-out, -in_), (in_, out))], 45, 4)
+    hung(done[1], "wing_curtains", [(q["x0"] - at, q["x1"] - at, q["y1"] - q["y0"], q["z1"]) for q in (B["wing_curtain_west"], B["wing_curtain_east"])], 33, 17)
+    for room, axis, at, near, far, seed in ((101, "y", WINDOWS["room_101_window"]["along"], "south", "north", 45), (107, "x", WINDOWS["room_107_window"]["along"], "west", "east", 57)):
+        boxes = [B[f"curtain_{room}_{side}"] for side in (near, far)]
+        sign, deep = (1, "x") if room == 101 else (-1, "y")        # room 107 looks the other way
+        spans = [sorted((sign * (q[axis + "0"] - at), sign * (q[axis + "1"] - at))) for q in boxes]
+        hung(done[2 if room == 101 else 3], f"room_curtains_{room}", [(*span, q[deep + "1"] - q[deep + "0"], q["z1"]) for span, q in zip(spans, boxes)], seed, 17)
     kit.finish(OUT, done)

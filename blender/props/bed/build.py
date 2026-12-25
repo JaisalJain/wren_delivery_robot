@@ -91,14 +91,15 @@ def bed(coll):
     across(wool, FOOT + .20, FOOT + .72, .265, .0095, .007, 8, slant=.012, rows=9)
     wool.make("bed_throw", coll, [soft.fabric("fabric_wool_throw")], 60, weigh=False)
 
-    # Pillows: two standing against the headboard, two lying against them, a small one in front
+    # Pillows: two standing against the headboard, and in front of them two full ones lying side by side, and a small
+    # one that closes the gap between those two: a closed row across the box
     for k, (stuff, side, thick, x, y, z, back, turn, spin) in enumerate((
-            (COTTON, (.76, .35), .150, -.440, -.215, .640, 33, 2, 1.0), (COTTON, (.76, .35), .150, .436, -.217, .640, 33, -2, -.8),
-            (COTTON, (.70, .36), .150, -.425, -.352, .588, 68, -3, -2), (COTTON, (.70, .36), .150, .420, -.350, .588, 68, 4, 1.5),
-            ("fabric_mohair_moss", (.50, .23), .105, .01, -.430, .648, 48, 2, 1))):
+            (COTTON, (.845, .34), .160, -.422, -.205, .640, 32, 0, .6), (COTTON, (.845, .34), .160, .422, -.207, .640, 32, 0, -.5),
+            (COTTON, (.858, .37), .185, -.4185, -.3625, .628, 85, 0, 0), (COTTON, (.858, .37), .185, .4185, -.3625, .628, 85, 0, 0),
+            ("fabric_mohair_moss", (.40, .222), .135, 0, -.4760, .672, 0, 0, 0))):
         w = soft.Cloth(f"pillow{k}", True)
         bow = lambda p, d=side[1], s=side[0]: p - np.stack([0 * p[..., 0], 0 * p[..., 0], .10 * p[..., 1] ** 2 / d + .05 * p[..., 0] ** 2 / s + soft.dent(p, .02, .03, (.13, .10), .012)], -1)
-        w.pillow(w, soft.leaning((x, y, z), back, turn, spin), *side, thick, 90 + k, bow, rows=6, per_m=26, pipe=.0026, fold=.0075, full=.40)
+        w.pillow(w, soft.leaning((x, y, z), back, turn, spin), *side, thick, 90 + k, bow, rows=6, per_m=26, pipe=.0026, fold=.0075, full=.40, pinch=.018)
         w.make(f"bed_pillow_{k + 1}", coll, [soft.fabric(stuff)], 80, weigh=False)
     wood.make("bed_frame", coll, [kit.hm.load("walnut_solid")["walnut_solid"]], 40)
     linen.make("bed_headboard", coll, [soft.fabric("fabric_linen_curtain")], 60, weigh=False)
