@@ -1,0 +1,220 @@
+#!/usr/bin/env python3
+"""Notices when the robot is not where it believes to be, and puts that right.
+
+AMCL follows small errors well, but after a shove its particles are all in the wrong place and none is left to find the
+right one. So every LiDAR scan is laid over the map at the believed position. When much of it does not fit any more, the
+neighbourhood is searched and AMCL is told the result through /initialpose. Twice a second the closest surroundings are
+searched in any case: a robot 20 cm too far along a corridor still sees most of its walls in the right place. People and
+suitcases near the robot do not set it off, because no other position fits them better.
+
+/relocalise (std_srvs/Trigger) does the same on request, within 2 m and in every direction, and if nothing fits there, on the
+whole floor. Then it turns the robot once on the spot, and answers when the position has settled.
+"""
+import math
+import threading
+import time
+from collections import deque
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import PoseWithCovarianceStamped, Twist
+from hotel_navigation.matching import Matcher
+from nav_msgs.msg import OccupancyGrid
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
+from rclpy.experimental import EventsExecutor
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from rclpy.time import Time
+from sensor_msgs.msg import LaserScan
+from std_srvs.srv import Trigger
+from tf2_ros import Buffer, TransformException, TransformListener
+
+FITS = 0.75             # share of the scan on the map from which a position is believed
+LOST = 0.60             # below this for a few scans, something is wrong
+BETTER = 0.15           # a new position must fit so much better than the old one
+SCANS = 2
+SLID, GAIN = 0.07, 0.10 # m, and share of the scan within 5 cm of the map. At the true position a search gains 0.00; 10 cm beside it, 0.16
+EVERY = 5               # scans between two looks at the closest surroundings
+
+
+def inverse(a):
+    c, s = math.cos(a[2]), math.sin(a[2])
+    return -c * a[0] - s * a[1], s * a[0] - c * a[1], -a[2]
+
+
+def compose(a, b):
+    c, s = math.cos(a[2]), math.sin(a[2])
+    return a[0] + c * b[0] - s * b[1], a[1] + s * b[0] + c * b[1], math.remainder(a[2] + b[2], math.tau)
+
+
+class LocalisationWatch(Node):
+    def __init__(self):
+        super().__init__("localisation_watch")
+        self.tf = Buffer(node=self)
+        self.listener = TransformListener(self.tf, self)
+        self.matcher, self.scans, self.newest = None, deque(maxlen=8), None
+        self.poor, self.slid, self.count, self.quiet_until, self.busy = 0, 0, 0, 0.0, threading.Lock()
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(OccupancyGrid, "/map", self.on_map, latched)
+        self.create_subscription(LaserScan, "/scan", self.on_scan, qos_profile_sensor_data)
+        self.here = self.create_publisher(PoseWithCovarianceStamped, "/initialpose", 1)
+        self.wheels = self.create_publisher(Twist, "/cmd_vel_nav", 1)
+
+    @property
+    def now(self):
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def on_map(self, m):
+        o = m.info.origin.position
+        self.matcher = Matcher(np.array(m.data, np.int16).reshape(m.info.height, m.info.width), m.info.resolution, (o.x, o.y))
+
+    def frame(self, parent, child, stamp):
+        t = self.tf.lookup_transform(parent, child, stamp).transform
+        return t.translation.x, t.translation.y, 2 * math.atan2(t.rotation.z, t.rotation.w)
+
+    def look(self):
+        """The newest scan that can be placed: its points around the robot, where the robot believed to be, and when."""
+        for m in reversed(self.scans):
+            stamp = Time.from_msg(m.header.stamp)
+            try:
+                pose = compose(self.frame("map", "odom", Time()), self.frame("odom", "base_footprint", stamp))
+                lidar = self.frame("base_footprint", m.header.frame_id, Time())
+            except TransformException:
+                continue
+            r = np.asarray(m.ranges)
+            ok = np.isfinite(r) & (r > m.range_min) & (r < 0.92 * m.range_max)
+            a = m.angle_min + np.flatnonzero(ok) * m.angle_increment + lidar[2]
+            points = np.stack([lidar[0] + r[ok] * np.cos(a), lidar[1] + r[ok] * np.sin(a)], axis=1)
+            return points[::2], pose, m.header.stamp
+        return None
+
+    def tell(self, pose, stamp):
+        """Where the robot was when that scan was taken. AMCL does not carry an old position forward itself: it asks for the
+        odometry of this very moment, which is never there yet, and then takes the position as it is."""
+        latest = self.tf.lookup_transform("odom", "base_footprint", Time())
+        since = compose(inverse(self.frame("odom", "base_footprint", Time.from_msg(stamp))), self.frame("odom", "base_footprint", Time()))
+        pose = compose(pose, since)
+        m = PoseWithCovarianceStamped()
+        m.header.frame_id, m.header.stamp = "map", latest.header.stamp
+        m.pose.pose.position.x, m.pose.pose.position.y = float(pose[0]), float(pose[1])
+        m.pose.pose.orientation.z, m.pose.pose.orientation.w = math.sin(pose[2] / 2), math.cos(pose[2] / 2)
+        m.pose.covariance[0] = m.pose.covariance[7] = 0.02 ** 2
+        m.pose.covariance[35] = 0.01 ** 2
+        self.here.publish(m)
+        self.quiet_until = self.now + 0.5
+
+    def on_scan(self, m):
+        self.scans.append(m)
+        if self.matcher is None or self.now < self.quiet_until or self.busy.locked():
+            return
+        seen = self.look()
+        if seen is None or len(seen[0]) < 60:
+            return
+        points, pose, stamp = seen
+        fit = self.matcher.fit(points, pose)
+        self.poor = self.poor + 1 if fit < LOST else 0
+        if self.poor >= SCANS:
+            self.poor = 0
+            self.correct(points, pose, stamp, fit, reach=1.0, turn=math.radians(15))
+            return
+        self.count += 1
+        if self.count % EVERY == 0 or self.slid:
+            found = self.matcher.find(points, pose, 0.3, math.radians(6))
+            gain = self.matcher.fit(points, found, 0.05) - self.matcher.fit(points, pose, 0.05)
+            apart = math.dist(found[:2], pose[:2])
+            self.slid = self.slid + 1 if gain > GAIN and apart > SLID else 0
+            if self.slid >= SCANS:
+                self.slid = 0
+                self.get_logger().warning(f"the scan fits better {100 * apart:.0f} cm away: moving there")
+                self.tell(found, stamp)
+
+    def correct(self, points, pose, stamp, fit, reach, turn):
+        found = self.matcher.find(points, pose, reach, turn)
+        better = self.matcher.fit(points, found)
+        moved = math.dist(found[:2], pose[:2])
+        if better >= FITS and better >= fit + BETTER:
+            self.get_logger().warning(f"{100 * fit:.0f} % of the scan fits the map here, {100 * better:.0f} % fits {moved:.2f} m away: moving there")
+            self.tell(found, stamp)
+            return True
+        self.quiet_until = self.now + 0.5
+        return False
+
+    def on_request(self, _, answer):
+        with self.busy:
+            answer.success, answer.message = self.relocalise()
+        self.get_logger().info(f"asked to find the position again: {answer.message}")
+        return answer
+
+    def pause(self, seconds):
+        end, wall = self.now + seconds, time.monotonic() + 10 * seconds + 5
+        while self.now < end and time.monotonic() < wall:
+            time.sleep(0.02)
+
+    def relocalise(self):
+        if self.matcher is None or not self.scans:
+            return False, "no map or no LiDAR yet"
+        seen = self.look()
+        if seen is None:
+            return False, "the robot's position is not known at all yet"
+        points, pose, stamp = seen
+        found = self.matcher.find(points, pose, 2.0, math.pi)
+        if self.matcher.fit(points, found) < FITS:
+            found = self.matcher.find_anywhere(points)
+        if self.matcher.fit(points, found) >= FITS:
+            self.tell(found, stamp)
+        self.pause(0.5)
+        self.turn_once()
+        good, last = 0, None
+        for _ in range(30):                         # settled: AMCL and the scan agree, three times running
+            self.pause(0.2)
+            points, pose, stamp = self.look()
+            found = self.matcher.find(points, pose, 0.3, math.radians(6))
+            fit, apart = self.matcher.fit(points, pose), math.dist(found[:2], pose[:2])
+            turned = abs(math.degrees(math.remainder(found[2] - pose[2], math.tau)))
+            last = f"{100 * fit:.0f} % of the scan fits the map, {100 * apart:.0f} cm and {turned:.1f} degrees from the best match"
+            good = good + 1 if fit >= FITS and apart < 0.05 and turned < 2 else 0
+            if good >= 3:
+                return True, last
+            if not good:
+                self.correct(points, pose, stamp, fit, reach=1.0, turn=math.radians(20))
+        return False, last
+
+    def turn_once(self, speed=0.5):
+        """Once round, by the EKF. Gives up when something is so close that the robot is not allowed to turn."""
+        yaw = lambda: self.frame("odom", "base_footprint", Time())[2]
+        turned, before, end = 0.0, yaw(), self.now + 2.5 * math.tau / speed
+        while turned < math.tau and self.now < end:
+            order = Twist()
+            order.angular.z = min(speed, 0.1 + 1.0 * (math.tau - turned))
+            self.wheels.publish(order)
+            time.sleep(0.04)
+            here = yaw()
+            turned += math.remainder(here - before, math.tau)
+            before = here
+        self.wheels.publish(Twist())
+        self.pause(0.6)
+
+
+def main():
+    rclpy.init()
+    watch, looking = LocalisationWatch(), EventsExecutor()
+    looking.add_node(watch)
+    # A request takes a while, and the scans must keep coming meanwhile. So it has a node and a thread of its own.
+    desk, asked = Node("relocalise"), SingleThreadedExecutor()
+    desk.create_service(Trigger, "/relocalise", watch.on_request)
+    asked.add_node(desk)
+
+    def serve():
+        try:
+            asked.spin()
+        except ExternalShutdownException:
+            pass
+    threading.Thread(target=serve, daemon=True).start()
+    try:
+        looking.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+
+
+if __name__ == "__main__":
+    main()

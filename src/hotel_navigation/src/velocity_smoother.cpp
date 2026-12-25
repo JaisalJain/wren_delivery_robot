@@ -5,6 +5,10 @@
 // Two things set it apart from Nav2's own smoother. It counts in ROS time, so the limits also hold when the simulation
 // runs slower than the clock on the wall. And it listens to what the collision monitor lets through: after the monitor
 // has slowed the robot down, speed builds up again from what the wheels were really told, not from what was asked for.
+//
+// It also gets the robot out of a corner. With something close ahead the monitor stops it altogether, turning included, and
+// a path follower that asks for "forward and a little left" would push for ever. After a moment only the turn is passed on,
+// so the robot turns on the spot until the way ahead is free. Slow, careful driving, as into the dock, is left alone.
 #include <algorithm>
 #include <cmath>
 #include <deque>
@@ -66,6 +70,9 @@ public:
     turning_.decel = declare_parameter("turn_decel", 2.0);
     turning_.jerk = declare_parameter("turn_jerk", 12.0);
     timeout_ = declare_parameter("command_timeout", 0.4);
+    pivot_above_ = declare_parameter("pivot_above", 0.2);          // m/s asked for; slower than this is careful driving
+    pivot_after_ = declare_parameter("pivot_after", 0.3);          // s of being held
+    pivot_turn_ = declare_parameter("pivot_turn", 0.3);            // rad/s, at least
     const double rate = declare_parameter("rate", 50.0);
 
     out_ = create_publisher<Twist>("cmd_vel_smoothed", 1);
@@ -85,11 +92,31 @@ private:
   {
     for (const auto & s : sent_) {
       if (std::abs(s.linear.x - m.linear.x) < 1e-6 && std::abs(s.angular.z - m.angular.z) < 1e-6) {
+        if (m.linear.x > 0.01) {
+          held_ = false;
+        }
         return;
       }
     }
+    const auto time = now();
+    if (m.linear.x == 0.0 && m.angular.z == 0.0) {
+      if (!held_) {
+        held_ = true;
+        held_from_ = time;
+      }
+      held_at_ = time;
+    }
     forward_.hold(smaller(forward_.speed, m.linear.x));
-    turning_.hold(smaller(turning_.speed, m.angular.z));
+    if (!pivoted_) {              // trying the way ahead must not make the turn stutter
+      turning_.hold(smaller(turning_.speed, m.angular.z));
+    }
+  }
+
+  // Held for a while, and asked for more than careful driving. Every half second the way ahead is tried again.
+  bool pivot(const rclcpp::Time & time, double v, double w) const
+  {
+    return held_ && v > pivot_above_ && std::abs(w) > 0.03 && (time - held_from_).seconds() > pivot_after_ &&
+           (time - held_at_).seconds() < 0.5;
   }
 
   static double smaller(double mine, double let_through)
@@ -106,8 +133,18 @@ private:
       return;
     }
     const bool fresh = wanted_at_.nanoseconds() && (time - wanted_at_).seconds() <= timeout_;
-    const double v = fresh ? std::clamp(wanted_.linear.x, -max_reverse_, max_forward_) : 0.0;
+    double v = fresh ? std::clamp(wanted_.linear.x, -max_reverse_, max_forward_) : 0.0;
     double w = fresh ? wanted_.angular.z : 0.0;
+    if (held_ && (time - held_at_).seconds() > 1.0) {
+      held_ = false;
+    }
+    if (pivot(time, v, w)) {
+      v = 0.0;
+      w = std::copysign(std::max(std::abs(w), pivot_turn_), w);
+      pivoted_ = true;
+    } else if (!held_) {
+      pivoted_ = false;
+    }
     // Too tight a turn is taken at the same curve, slower, rather than wider
     double share = 1.0;
     if (std::abs(w) > max_turn_) {
@@ -133,11 +170,11 @@ private:
   }
 
   Axis forward_, turning_;
-  double max_forward_, max_reverse_, max_turn_, timeout_;
-  bool quiet_{true};
+  double max_forward_, max_reverse_, max_turn_, timeout_, pivot_above_, pivot_after_, pivot_turn_;
+  bool quiet_{true}, held_{false}, pivoted_{false};
   Twist wanted_;
   std::deque<Twist> sent_;
-  rclcpp::Time wanted_at_{0, 0, RCL_ROS_TIME}, last_{0, 0, RCL_ROS_TIME};
+  rclcpp::Time wanted_at_{0, 0, RCL_ROS_TIME}, last_{0, 0, RCL_ROS_TIME}, held_from_{0, 0, RCL_ROS_TIME}, held_at_{0, 0, RCL_ROS_TIME};
   rclcpp::Publisher<Twist>::SharedPtr out_;
   rclcpp::Subscription<Twist>::SharedPtr in_, applied_;
   rclcpp::TimerBase::SharedPtr timer_;

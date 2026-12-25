@@ -1,0 +1,227 @@
+// Small behaviour tree nodes that let the robot step aside for people and then carry on to where it was going.
+//
+//   WhereTo       puts the end of the path that people_ahead gives out on /step_aside into {target}, and {goal} when there is none
+//   PathAside     takes that path as it is. Fails when there is none.
+//   PathLeadsTo   succeeds when the present path ends at {target}
+//   UntilArrived  goes round a drive. A drive that ends somewhere else than at {goal} has only led aside: it waits there until
+//                 there is a path that leads on, and drives again. So standing aside can never be reported as an arrival.
+#include <cmath>
+#include <memory>
+#include <string>
+
+#include <behaviortree_cpp/action_node.h>
+#include <behaviortree_cpp/bt_factory.h>
+#include <behaviortree_cpp/condition_node.h>
+#include <behaviortree_cpp/decorator_node.h>
+#include <geometry_msgs/msg/pose_stamped.hpp>
+#include <nav2_util/robot_utils.hpp>
+#include <nav_msgs/msg/path.hpp>
+#include <rclcpp/rclcpp.hpp>
+#include <tf2_ros/buffer.h>
+
+using geometry_msgs::msg::PoseStamped;
+using nav_msgs::msg::Path;
+
+namespace hotel_navigation
+{
+
+double apart(const PoseStamped & a, const PoseStamped & b)
+{
+  return std::hypot(a.pose.position.x - b.pose.position.x, a.pose.position.y - b.pose.position.y);
+}
+
+// The latest request, if it is fresh. One subscription for the whole tree.
+class Request
+{
+public:
+  static std::shared_ptr<Request> of(const BT::NodeConfig & config)
+  {
+    static std::weak_ptr<Request> only;
+    auto request = only.lock();
+    if (!request) {
+      request = std::make_shared<Request>(config.blackboard->get<rclcpp::Node::SharedPtr>("node"));
+      only = request;
+    }
+    return request;
+  }
+
+  explicit Request(rclcpp::Node::SharedPtr node)
+  : node_(node), group_(node->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive, false))
+  {
+    executor_.add_callback_group(group_, node->get_node_base_interface());
+    rclcpp::SubscriptionOptions options;
+    options.callback_group = group_;
+    listener_ = node->create_subscription<Path>(
+      "/step_aside", 1, [this](const Path & m) {last_ = m; at_ = node_->now();}, options);
+  }
+
+  bool get(Path & path)
+  {
+    executor_.spin_some();
+    if (at_.nanoseconds() == 0 || (node_->now() - at_).seconds() > 0.8) {
+      return false;
+    }
+    path = last_;
+    return !path.poses.empty();
+  }
+
+private:
+  rclcpp::Node::SharedPtr node_;
+  rclcpp::CallbackGroup::SharedPtr group_;
+  rclcpp::executors::SingleThreadedExecutor executor_;
+  rclcpp::Subscription<Path>::SharedPtr listener_;
+  Path last_;
+  rclcpp::Time at_{0, 0, RCL_ROS_TIME};
+};
+
+class WhereTo : public BT::SyncActionNode
+{
+public:
+  WhereTo(const std::string & name, const BT::NodeConfig & config)
+  : BT::SyncActionNode(name, config), request_(Request::of(config)) {}
+
+  static BT::PortsList providedPorts()
+  {
+    return {BT::InputPort<PoseStamped>("goal"), BT::OutputPort<PoseStamped>("target"),
+      BT::OutputPort<std::string>("goal_checker", "exact at the goal, easy-going beside a walker")};
+  }
+
+  BT::NodeStatus tick() override
+  {
+    Path aside;
+    PoseStamped place;
+    const bool stepping_aside = request_->get(aside);
+    if (stepping_aside) {
+      place = aside.poses.back();
+    } else if (!getInput("goal", place)) {
+      return BT::NodeStatus::FAILURE;
+    }
+    setOutput("target", place);
+    setOutput("goal_checker", std::string(stepping_aside ? "aside_checker" : "goal_checker"));
+    return BT::NodeStatus::SUCCESS;
+  }
+
+private:
+  std::shared_ptr<Request> request_;
+};
+
+class PathAside : public BT::SyncActionNode
+{
+public:
+  PathAside(const std::string & name, const BT::NodeConfig & config)
+  : BT::SyncActionNode(name, config), request_(Request::of(config)) {}
+
+  static BT::PortsList providedPorts() {return {BT::OutputPort<Path>("path")};}
+
+  BT::NodeStatus tick() override
+  {
+    Path aside;
+    if (!request_->get(aside)) {
+      return BT::NodeStatus::FAILURE;
+    }
+    setOutput("path", aside);
+    return BT::NodeStatus::SUCCESS;
+  }
+
+private:
+  std::shared_ptr<Request> request_;
+};
+
+class PathLeadsTo : public BT::ConditionNode
+{
+public:
+  PathLeadsTo(const std::string & name, const BT::NodeConfig & config)
+  : BT::ConditionNode(name, config) {}
+
+  static BT::PortsList providedPorts()
+  {
+    return {BT::InputPort<Path>("path"), BT::InputPort<PoseStamped>("target")};
+  }
+
+  BT::NodeStatus tick() override
+  {
+    Path path;
+    PoseStamped target;
+    const bool same = getInput("path", path) && getInput("target", target) && !path.poses.empty() && apart(path.poses.back(), target) < 0.06;
+    return same ? BT::NodeStatus::SUCCESS : BT::NodeStatus::FAILURE;
+  }
+};
+
+class UntilArrived : public BT::DecoratorNode
+{
+public:
+  UntilArrived(const std::string & name, const BT::NodeConfig & config)
+  : BT::DecoratorNode(name, config),
+    tf_(config.blackboard->get<std::shared_ptr<tf2_ros::Buffer>>("tf_buffer")) {}
+
+  static BT::PortsList providedPorts()
+  {
+    return {BT::InputPort<PoseStamped>("goal"), BT::InputPort<Path>("path"),
+      BT::InputPort<std::string>("robot_base_frame", "base_footprint", "the robot's frame")};
+  }
+
+  BT::NodeStatus tick() override
+  {
+    setStatus(BT::NodeStatus::RUNNING);
+    if (aside_) {
+      PoseStamped here;
+      Path path;
+      if (!locate(here) || !getInput("path", path)) {
+        return fail();
+      }
+      if (path.poses.empty() || apart(path.poses.back(), here) < 0.15) {
+        return BT::NodeStatus::RUNNING;
+      }
+      aside_ = false;
+    }
+    const auto drive = child_node_->executeTick();
+    if (drive == BT::NodeStatus::SUCCESS) {
+      resetChild();
+      PoseStamped here, goal;
+      if (!locate(here) || !getInput("goal", goal)) {
+        return fail();
+      }
+      if (apart(here, goal) < 0.10) {
+        return BT::NodeStatus::SUCCESS;
+      }
+      aside_ = true;
+      return BT::NodeStatus::RUNNING;
+    }
+    return drive == BT::NodeStatus::FAILURE ? fail() : BT::NodeStatus::RUNNING;
+  }
+
+  void halt() override
+  {
+    aside_ = false;
+    BT::DecoratorNode::halt();
+  }
+
+private:
+  bool locate(PoseStamped & here)
+  {
+    PoseStamped goal;
+    std::string frame = "base_footprint";
+    getInput("robot_base_frame", frame);
+    return getInput("goal", goal) && nav2_util::getCurrentPose(here, *tf_, goal.header.frame_id, frame, 0.2);
+  }
+
+  BT::NodeStatus fail()
+  {
+    aside_ = false;
+    resetChild();
+    return BT::NodeStatus::FAILURE;
+  }
+
+  std::shared_ptr<tf2_ros::Buffer> tf_;
+  bool aside_{false};
+};
+
+}  // namespace hotel_navigation
+
+BT_REGISTER_NODES(factory)
+{
+  factory.registerNodeType<hotel_navigation::WhereTo>("WhereTo");
+  factory.registerNodeType<hotel_navigation::PathAside>("PathAside");
+  factory.registerNodeType<hotel_navigation::PathLeadsTo>("PathLeadsTo");
+  factory.registerNodeType<hotel_navigation::UntilArrived>("UntilArrived");
+}

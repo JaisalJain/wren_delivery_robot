@@ -1,0 +1,46 @@
+<!-- Drives to one pose. The path is kept while it is free, so the robot does not waver between two that are equally good, but
+     never longer than 4 s, or it would drive round things that have gone. When it is blocked a new one is planned at once.
+     When somebody walks the robot's way, the target is a place beside their line for a while, and then the goal again.
+     When there is no path, the robot stands still, looks again, and gives up after a while, so that the delivery service can
+     decide. It never backs away or spins on its own. -->
+<root BTCPP_format="4" main_tree_to_execute="DriveToPose">
+  <BehaviorTree ID="DriveToPose">
+    <RecoveryNode number_of_retries="12" name="TryAgain">
+      <PipelineSequence name="PlanAndDrive">
+        <RateController hz="4.0">
+          <Sequence>
+          <WhereTo goal="{goal}" target="{target}" goal_checker="{goal_checker}"/>
+          <Fallback name="KeepPathOrPlan">
+            <ReactiveSequence name="PathStillGood">
+              <Inverter><GlobalUpdatedGoal/></Inverter>
+              <PathLeadsTo path="{path}" target="{target}"/>
+              <Inverter><PathExpiringTimer seconds="4" path="{path}"/></Inverter>
+              <IsPathValid path="{path}"/>
+            </ReactiveSequence>
+            <Sequence name="StepAside">
+              <PathAside path="{path}"/>
+              <IsPathValid path="{path}"/>
+            </Sequence>
+            <Sequence name="Plan">
+              <ComputePathToPose goal="{target}" path="{raw_path}" planner_id="GridBased" error_code_id="{compute_path_error_code}"/>
+              <SmoothPath unsmoothed_path="{raw_path}" smoothed_path="{path}" smoother_id="smooth" max_smoothing_duration="0.5" check_for_collisions="false"/>
+            </Sequence>
+          </Fallback>
+          </Sequence>
+        </RateController>
+        <UntilArrived goal="{goal}" path="{path}" robot_base_frame="base_footprint">
+          <FollowPath path="{path}" controller_id="FollowPath" goal_checker_id="{goal_checker}" progress_checker_id="progress_checker" error_code_id="{follow_path_error_code}"/>
+        </UntilArrived>
+      </PipelineSequence>
+      <ReactiveFallback name="StandAndLookAgain">
+        <GoalUpdated/>
+        <Sequence>
+          <Wait wait_duration="0.7"/>
+          <ClearEntireCostmap service_name="local_costmap/clear_entirely_local_costmap"/>
+          <ClearEntireCostmap service_name="global_costmap/clear_entirely_global_costmap"/>
+          <Wait wait_duration="0.5"/>
+        </Sequence>
+      </ReactiveFallback>
+    </RecoveryNode>
+  </BehaviorTree>
+</root>

@@ -1,0 +1,37 @@
+# Where the robot is on the map. The first position comes from the floor plan, in navigation.launch.py.
+amcl:
+  ros__parameters:
+    base_frame_id: base_footprint
+    odom_frame_id: odom
+    global_frame_id: map
+    scan_topic: /scan
+    set_initial_pose: true
+    tf_broadcast: true
+    transform_tolerance: 0.1
+    robot_model_type: nav2_amcl::DifferentialMotionModel
+    # The EKF drifts less than 1 % of the way and 0.2 degrees over 10 m. Particles spread a little more than that.
+    alpha1: 0.01        # turning error from turning
+    alpha2: 0.002       # turning error from driving
+    alpha3: 0.01        # distance error from driving
+    alpha4: 0.002       # distance error from turning
+    alpha5: 0.01
+    min_particles: 800
+    max_particles: 3000
+    pf_err: 0.02
+    pf_z: 0.99
+    resample_interval: 1
+    update_min_d: 0.05
+    update_min_a: 0.05
+    laser_model_type: likelihood_field
+    max_beams: 180
+    laser_max_range: 11.5
+    laser_min_range: 0.2
+    laser_likelihood_max_dist: 0.5
+    sigma_hit: 0.05     # 1 cm of noise, 2 cm map cells, and what is left of the map's own error
+    z_hit: 0.9
+    z_rand: 0.1
+    z_max: 0.05
+    z_short: 0.05
+    recovery_alpha_fast: 0.0
+    recovery_alpha_slow: 0.0
+    save_pose_rate: 0.5

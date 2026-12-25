@@ -1,0 +1,229 @@
+"""Finds people in LiDAR scans: who is walking, where to, and which floor to leave to them."""
+import math
+from collections import deque
+
+import numpy as np
+
+WALKING = 0.35              # m/s. A thing that stands still seems to creep when the robot passes and sees another side of it
+WINDOW = 1.0                # s over which the speed is measured
+LARGEST = 0.9               # m: a larger thing is furniture or a barrier
+MEETING = 1.4               # m before and after the place where the two meet
+LEAVE = 1.25                # m that stay open before the robot, or it would stand on forbidden floor itself
+SPARE = 0.08                # m between the turning circle and the wall; live, walls seem a few centimetres thicker
+LEAD = 0.2                  # m that the robot drives on until it has the new path
+STEEPEST = 0.62             # of the S in its middle. Any steeper, and pure pursuit stops and turns on the spot first
+SLOW_AHEAD = 1.45           # m before the nose, where the collision monitor allows half the speed
+NOSE = 0.42                 # m of free way that the collision monitor wants to see before the robot's nose
+STOP_FOR = 3.5              # s before the two meet, when there is no place to go
+SNAP = math.radians(14)     # people walk along corridors; a small slant is measuring error
+
+
+def clusters(points, gap=0.25):
+    """Groups of points in scan order with less than a gap between neighbours."""
+    if not len(points):
+        return []
+    cuts = np.flatnonzero(np.hypot(*np.diff(points, axis=0).T) > gap) + 1
+    groups = np.split(points, cuts)
+    if len(groups) > 1 and math.dist(points[0], points[-1]) < gap:      # the scan starts and ends in the same direction
+        groups[0] = np.concatenate([groups.pop(), groups[0]])
+    return [g for g in groups if len(g) >= 3 and np.hypot(*np.ptp(g, axis=0)) < LARGEST]
+
+
+class Track:
+    """One thing on the floor, over the last second."""
+
+    def __init__(self, t, x, y):
+        self.seen, self.walked_at, self.walking, self.standing = deque([(t, x, y)]), None, False, False
+
+    @property
+    def here(self):
+        return self.seen[-1][1:]
+
+    def speed(self):
+        """vx, vy, and how far the places lie from a straight and even walk."""
+        a = np.array(self.seen)
+        s = a[:, 0] - a[:, 0].mean()
+        v = (s @ (a[:, 1:] - a[:, 1:].mean(axis=0))) / (float((s ** 2).sum()) or 1.0)
+        left = a[:, 1:] - a[:, 1:].mean(axis=0) - s[:, None] * v
+        return float(v[0]), float(v[1]), float(np.hypot(*left.T).max())
+
+    def add(self, t, x, y):
+        self.seen.append((t, x, y))
+        while t - self.seen[0][0] > WINDOW:
+            self.seen.popleft()
+        self.walking = self.standing = False
+        if len(self.seen) >= 5 and t - self.seen[0][0] >= 0.45:
+            vx, vy, rough = self.speed()
+            self.standing = math.hypot(vx, vy) < 0.15
+            self.walking = math.hypot(vx, vy) >= WALKING and rough < 0.15 and math.dist(self.seen[0][1:], (x, y)) > 0.2
+        if self.walking:
+            self.walked_at = t
+
+
+class Walkers:
+    def __init__(self):
+        self.tracks, self.things = [], np.zeros((0, 2))
+
+    def see(self, t, points, robot):
+        """points: n x 2 on the map, in scan order, without walls and furniture. robot: x, y."""
+        groups, seen = clusters(points), []
+        self.things = np.concatenate(groups) if groups else np.zeros((0, 2))
+        for g in groups:
+            middle = g.mean(axis=0)
+            away = middle - np.asarray(robot)
+            seen.append(tuple(map(float, middle + 0.12 * away / max(np.hypot(*away), 0.1))))     # only the near side is seen
+        self.tracks = [k for k in self.tracks if t - k.seen[-1][0] < 0.6]
+        free = list(range(len(seen)))
+        for k in sorted(self.tracks, key=lambda k: len(k.seen), reverse=True):
+            vx, vy, _ = k.speed() if len(k.seen) > 4 else (0.0, 0.0, 0.0)
+            dt = t - k.seen[-1][0]
+            guess = (k.here[0] + vx * dt, k.here[1] + vy * dt)
+            near = min(free, key=lambda i: math.dist(seen[i], guess), default=None)
+            if near is not None and math.dist(seen[near], guess) < 0.35 + 0.5 * dt:
+                k.add(t, *seen[near])
+                free.remove(near)
+        self.tracks += [Track(t, *seen[i]) for i in free]
+
+    def others(self):
+        """The points of everything that does not walk."""
+        here = [k.here for k in self.tracks if k.walking]
+        if not here or not len(self.things):
+            return self.things
+        off = self.things[:, None] - np.array(here)[None]
+        return self.things[np.hypot(off[..., 0], off[..., 1]).min(axis=1) > 0.6]
+
+    def walking(self):
+        """x, y, direction and speed of everybody who is walking."""
+        out = []
+        for k in self.tracks:
+            if k.walking:
+                vx, vy, _ = k.speed()
+                way = math.atan2(vy, vx)
+                straight = round(way / (math.pi / 2)) * math.pi / 2
+                x, y = k.here
+                if abs(way - straight) < SNAP:
+                    way, middle = straight, np.array(k.seen)[:, 1:].mean(axis=0)     # steadier than the last place alone
+                    x, y = (x, float(middle[1])) if abs(math.cos(way)) > 0.5 else (float(middle[0]), y)
+                out.append((x, y, way, math.hypot(vx, vy)))
+        return out
+
+    def just_stopped(self, t, within=2.0):
+        """x, y of everybody who was walking until a moment ago and stands now. Not to know somebody's pace is not enough:
+        that happens when they walk past and the scan sees another side of them."""
+        return [k.here for k in self.tracks if k.standing and k.walked_at is not None and t - k.walked_at < within]
+
+
+class Aside:
+    """Chooses where to be when a walker passes: far enough beside their line, clear of doors, and as far on as time allows, so
+    that the robot glides aside while driving and stands only for a moment, or not at all.
+
+    from_wall(points): distance to the nearest wall or piece of furniture, 0 where there is no free floor.
+    robot: length, width, turning_radius. doors: rectangles x0, x1, y0, y1 that must stay free.
+    """
+
+    def __init__(self, from_wall, robot, doors, side, body):
+        self.from_wall, self.doors, self.side = from_wall, doors, side
+        self.long, self.wide, self.turning = robot["length"] / 2, robot["width"] / 2, robot["turning_radius"]
+        self.enough = body + self.wide + 0.12                   # from their line to the middle of a robot that stands still
+
+    @staticmethod
+    def _seen_from(walker, robot):
+        """Along the walk: how far the robot is before them; to the left of it: how far beside; and whether it goes their way."""
+        c, s = math.cos(walker[2]), math.sin(walker[2])
+        dx, dy = robot[0] - walker[0], robot[1] - walker[1]
+        return dx * c + dy * s, -dx * s + dy * c, math.cos(robot[2] - walker[2])
+
+    def way(self, walker, robot, cruise=0.6):
+        """The way aside, as points x, y, yaw 5 cm apart, or None when nothing is in reach in time.
+
+        Where there is room, the robot shifts over in a soft S and drives straight on past them. Where there is not, the S ends
+        as close to the wall as it can turn, and the robot is to stand there when they pass. A path planned by cost would keep to
+        the middle for as long as it can and then turn with its nose to the wall, where the collision monitor stops it.
+        """
+        ahead, beside, along = self._seen_from(walker, robot)
+        on = -1 if along < 0 else 1                             # the robot's own direction, seen along their walk
+        d, e = (v.ravel() for v in np.meshgrid(np.arange(0.9, 4.1, 0.2), np.concatenate([-np.arange(self.enough, 1.42, 0.03), np.arange(self.enough, 1.42, 0.03)])))
+        across = np.abs(e - beside)
+        steep = 1.5 * across / d
+        long_way = LEAD + np.hypot(d, across)
+        glides = (np.abs(e) >= self.side) & (LEAD + d < cruise * time_left(walker, robot) - 0.3)
+        there = (ahead + on * (LEAD + d)) / walker[3]           # s until they are level with that place
+        stands = long_way / cruise < there                      # a first look; the curve itself tells how long it takes
+        cost = 2.0 * steep + 0.5 * across + np.where(glides, 0, 10 + 30.0 * np.maximum(self.side - 0.03 - np.abs(e), 0) + 0.5 * d)
+        fits = (glides | stands) & (steep < STEEPEST)
+        for k in np.flatnonzero(fits)[np.argsort(cost[fits])]:
+            for run in (3.0, 2.0, 1.0) if glides[k] else (0.0,):
+                points = self._curve(walker, ahead, beside, on, d[k], e[k], run, math.inf if glides[k] else there[k])
+                if points is not None:
+                    return points
+        return None
+
+    def _curve(self, walker, ahead, beside, on, d, e, run, within, cruise=0.6):
+        """Straight for a moment, a soft S over the length d to the distance e from their line, straight on for run. None if it is not free, or
+        takes longer than within."""
+        u = np.arange(0, LEAD + d + run + 0.01, 0.05)
+        t = np.clip((u - LEAD) / d, 0, 1)
+        go, off = ahead + on * u, beside + (e - beside) * (3 * t ** 2 - 2 * t ** 3)
+        slant = np.arctan2((e - beside) * 6 * (t - t ** 2) / d, on)
+        c, s = math.cos(walker[2]), math.sin(walker[2])
+        px, py = walker[0] + go * c - off * s, walker[1] + go * s + off * c
+        if self._blocks_a_door(px[-1], py[-1], abs(c) > 0.7):
+            return None
+        wall = self.from_wall(np.stack([px, py], axis=1))
+        # Along the way the body, and before its nose what the collision monitor wants to see. At the end room to turn.
+        tilt = np.abs(np.sin(slant))
+        room = np.maximum(self.turning + 0.03, (self.long + NOSE) * tilt + (self.wide + 0.03) * np.sqrt(1 - tilt ** 2) + 0.02)
+        room[t >= 1] = self.turning + SPARE
+        if (wall[4:] <= room[4:]).any():
+            return None
+        # Half speed where the monitor sees a wall ahead, and the controller slows down over the last 0.9 m
+        sees_wall = (wall - self.wide) / np.maximum(tilt, 1e-3) - self.long < SLOW_AHEAD
+        speed = np.minimum(np.where(sees_wall & (tilt > 0.05), cruise / 2, cruise), cruise * np.maximum(u[-1] - u, 0.12) / 0.9)
+        if 0.4 + (0.05 / speed[:-2]).sum() > within:
+            return None
+        return np.stack([px, py, slant + walker[2]], axis=1)
+
+    def _blocks_a_door(self, x, y, lengthways):
+        long, wide = (self.long, self.wide) if lengthways else (self.wide, self.long)
+        return any(k["x0"] - long - 0.08 < x < k["x1"] + long + 0.08 and k["y0"] - wide < y < k["y1"] + wide for k in self.doors)
+
+
+def time_left(walker, robot, cruise=0.6):
+    """Seconds until a walker and the robot are level with each other, if both keep going."""
+    c, s = math.cos(walker[2]), math.sin(walker[2])
+    ahead, along = (robot[0] - walker[0]) * c + (robot[1] - walker[1]) * s, math.cos(robot[2] - walker[2])
+    closing = walker[3] + cruise if along < -0.3 else walker[3] - cruise if along > 0.5 else walker[3]
+    return math.inf if closing < 0.1 else max(ahead, 0.0) / closing
+
+
+def closed_floor(walker, robot, side, cruise=0.6):
+    """What a walker makes impossible to drive over, as strips (x0, y0, x1, y1, True) and round places (x, y, False).
+
+    robot: x, y, yaw. side: how far beside the walker's line the robot's middle must be when they pass.
+
+    Closing the whole way ahead of a walker would leave no path in a corridor: beside them there are only a few centimetres
+    to spare, and one narrow spot anywhere would block it. The robot must be out of the way where the two meet, and as long as
+    both keep going that place does not move. So only that stretch is closed.
+    """
+    x, y, way, speed = walker
+    c, s = math.cos(way), math.sin(way)
+    ahead = (robot[0] - x) * c + (robot[1] - y) * s             # along the walk: how far the robot is before them
+    beside = abs(-(robot[0] - x) * s + (robot[1] - y) * c)
+    out_of_the_way = beside > side - 0.04
+    along = math.cos(robot[2] - way)                            # 1: the robot goes their way, -1: towards them
+    place = lambda a, b: [(x + a * c, y + a * s, x + b * c, y + b * s, True)] if b - a > 0.1 else []
+    if ahead < (-0.5 if out_of_the_way else -1.1):
+        return []                                               # they have passed, and are a step away
+    if not out_of_the_way and abs(along) > 0.3:
+        # Nowhere to go yet. Something may still come into reach; if not, stand still in good time and let them pass
+        return [(x, y, False)] if time_left(walker, robot) < STOP_FOR else []
+    if along < -0.3:                                            # towards each other
+        meet = ahead * speed / (speed + cruise)
+        last = meet + MEETING if out_of_the_way else min(meet + MEETING, ahead - LEAVE)
+        return place(max(meet - MEETING, -0.3), last)
+    if along > 0.5:                                             # they come from behind
+        return place(ahead + LEAVE, ahead + 5.0) if speed > cruise else []
+    last = max(speed * 4.0, 1.0)                                # they cross
+    if not out_of_the_way and ahead < last + LEAVE:
+        last = ahead - LEAVE
+    return place(-0.3, last)

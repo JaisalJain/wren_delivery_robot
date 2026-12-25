@@ -8,7 +8,9 @@ collision_monitor:
     state_topic: collision_monitor_state
     transform_tolerance: 0.2
     base_shift_correction: true       # the body has moved since the LiDAR looked
-    stop_pub_timeout: 1.0
+    # It never falls silent while it holds the robot. The smoother listens to its zeros; without them it would build up
+    # speed in vain and jump off with it (1.0 m/s2, measured) once the way is free.
+    stop_pub_timeout: 1.0e6
     observation_sources: [scan, points, furniture]
     # No LiDAR, no driving. The limit is 0.5 s; the message and the command after it take their own few hundredths.
     scan:

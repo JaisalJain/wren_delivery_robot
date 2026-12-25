@@ -1,0 +1,265 @@
+#!/usr/bin/env python3
+"""Keeps the way clear for people who are walking.
+
+A costmap shows where a person is, not where they will be, so the robot would hold its line until they stand before it. Here
+walkers are followed through the LiDAR scans. When one of them comes the robot's way, a path to a place beside their line is
+given out on /step_aside, clear of doors, and the behaviour tree drives there first and goes on when they have passed. When there is no
+such place in reach, the floor where the two would meet goes into the global costmap as forbidden, through a mask of Nav2's
+keepout filter, and the robot stops. This node only says where; Nav2 does the driving, through the same smoother and
+collision monitor as always. When somebody stops right in front, it waits a moment too, and then goes round.
+
+Whatever is as large as a person and not on the map gets a person's distance: a LiDAR cannot tell a guest from a post.
+
+Walkers are no obstacles to plan round: one who crosses the goal 7 m away would stop the robot. So the global costmap gets the
+scan without them, as /scan_still. The local costmap and the collision monitor see everything.
+
+It also passes on the depth camera's points without those on people, as /camera/low_points. The camera is there for things below
+the LiDAR. What it marks stays until it looks there again, so a guest who walks past would leave a trail of ghosts behind.
+"""
+import math
+from array import array
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import PoseStamped
+from hotel_layout import config, layout
+from hotel_navigation.matching import Matcher
+from hotel_navigation.walkers import Aside, Walkers, closed_floor, time_left
+from nav2_msgs.msg import CostmapFilterInfo
+from nav_msgs.msg import OccupancyGrid, Path
+from rclpy.executors import ExternalShutdownException
+from rclpy.experimental import EventsExecutor
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile, qos_profile_sensor_data
+from rclpy.time import Time
+from sensor_msgs.msg import LaserScan, PointCloud2
+from tf2_ros import Buffer, TransformException, TransformListener
+
+CELL = 0.05
+SOON = 7.0                  # s before the two meet: early enough to step aside, late enough not to wait for long
+DOOR_DEPTH = 0.9            # m of floor before a door that people need to come out
+BODY = 0.25                 # m, a person's radius seen from above
+DISTANCE = 0.30             # body to body, from docs/SAFETY.md
+ROOM = 0.06                 # for measuring errors, and for how well a path is followed
+NEAR = 3.5                  # m: somebody who stops nearer than this, stops in front of the robot. Further away, nothing needs a
+                            # person's distance yet: two such rings can close a corridor that is free when the robot gets there
+# The costmap renews only what the LiDAR layer sees, 10 m around the robot. Nav2's keepout filter means to renew the area of
+# its mask, but takes the mask's cells for the costmap's, which are smaller. Anything drawn further away would stay there.
+REACH = 9.0
+LOW, HIGH = 0.05, 0.62      # m: the heights that the depth camera is there for
+GHOST = 0.40                # m around a person that belongs to them
+PAUSE = 1.3                 # m around them that is closed for a moment, which is the whole width of a corridor
+
+
+class PeopleAhead(Node):
+    def __init__(self):
+        super().__init__("people_ahead")
+        robot = layout()["robot"]
+        # The planner keeps the robot's middle one turning circle away from whatever is forbidden
+        self.side = BODY + DISTANCE + robot["width"] / 2 + ROOM
+        self.half = self.side - robot["turning_radius"]
+        self.around = DISTANCE + robot["width"] / 2 - robot["turning_radius"] + 0.01
+        self.tf = Buffer(node=self)
+        self.listener = TransformListener(self.tf, self)
+        self.matcher, self.walkers, self.shown, self.count, self.pictures = None, Walkers(), False, 0, 0
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.robot, self.aside, self.given = robot, None, None
+        self.wall = self.create_publisher(Path, "/step_aside", 1)
+        self.mask = self.create_publisher(OccupancyGrid, "/people_mask", latched)
+        self.info = self.create_publisher(CostmapFilterInfo, "/people_info", latched)
+        x, y = np.array(layout()["outline"]).T
+        self.corner = (float(np.floor(x.min())), float(np.floor(y.min())))
+        self.shape = (int((np.ceil(y.max()) - self.corner[1]) / CELL), int((np.ceil(x.max()) - self.corner[0]) / CELL))
+        rows, cols = np.mgrid[0:self.shape[0], 0:self.shape[1]]
+        self.cx, self.cy = self.corner[0] + (cols + 0.5) * CELL, self.corner[1] + (rows + 0.5) * CELL
+        self.show()
+        about = CostmapFilterInfo(type=0, filter_mask_topic="/people_mask", base=0.0, multiplier=1.0)
+        about.header.frame_id = "map"
+        self.info.publish(about)
+        self.create_subscription(OccupancyGrid, "/map", self.on_map, latched)
+        self.still = self.create_publisher(LaserScan, "/scan_still", qos_profile_sensor_data)
+        self.low = self.create_publisher(PointCloud2, "/camera/low_points", qos_profile_sensor_data)
+        # Nothing here may wait for a transform: the callback that brings it runs in the same thread. So the latest scan and the
+        # latest cloud are kept until theirs has come.
+        self.waiting = {}
+        self.create_subscription(LaserScan, "/scan", lambda m: self.waiting.update(scan=m), qos_profile_sensor_data)
+        self.create_subscription(PointCloud2, "/camera/points", self.on_points, qos_profile_sensor_data)
+        self.create_timer(0.03, self.look)
+
+    def look(self):
+        for name, handle in (("scan", self.on_scan), ("cloud", self.on_cloud)):
+            m = self.waiting.get(name)
+            if m is not None and self.tf.can_transform("odom", "base_footprint", Time.from_msg(m.header.stamp)):
+                del self.waiting[name]
+                handle(m)
+
+    def on_map(self, m):
+        o = m.info.origin.position
+        self.matcher = Matcher(np.array(m.data, np.int16).reshape(m.info.height, m.info.width), m.info.resolution, (o.x, o.y))
+        b = config()["building"]
+        doors = []
+        for k in (dict(k) for k in layout()["keepouts"] if k["name"].startswith("doorway_")):
+            if k["x0"] >= b["wing"]["x"][1] - 0.01:
+                k["x0"] -= DOOR_DEPTH
+            elif k["y0"] >= b["corridor"]["y"][1] - 0.01:
+                k["y0"] -= DOOR_DEPTH
+            else:
+                k["y1"] += DOOR_DEPTH
+            doors.append(k)
+        self.aside = Aside(self.matcher.from_wall, self.robot, doors, self.side, BODY)
+
+    def step_aside(self, now, walkers, robot):
+        """Gives out a place beside the line of somebody who comes the robot's way. Returns who that is."""
+        if self.given:
+            who, way, seen_at = self.given
+            same = min(walkers, key=lambda w: math.dist(w[:2], who[:2]), default=None)
+            if same and math.dist(same[:2], who[:2]) < 1.0:
+                who, seen_at = same, now
+            c, s = math.cos(who[2]), math.sin(who[2])
+            passed = (robot[0] - who[0]) * c + (robot[1] - who[1]) * s < -0.9
+            self.given = None if passed or now - seen_at > 1.5 else (who, way, seen_at)
+        if not self.given:
+            for w in sorted(walkers, key=lambda w: math.dist(w[:2], robot[:2])):
+                c, s = math.cos(w[2]), math.sin(w[2])
+                ahead, beside = (robot[0] - w[0]) * c + (robot[1] - w[1]) * s, -(robot[0] - w[0]) * s + (robot[1] - w[1]) * c
+                sideways = -0.3 <= math.cos(robot[2] - w[2]) <= 0.5
+                if ahead < 0 or sideways or time_left(w, robot) > SOON or abs(beside) > self.side:
+                    continue
+                way = self.aside.way(w, robot)
+                if way is not None:
+                    self.given = (w, self.as_path(way), now)
+                    self.get_logger().info(f"somebody comes: letting them by at ({way[-1][0]:.1f}, {way[-1][1]:.1f})")
+                    break
+        if not self.given:
+            return None
+        self.wall.publish(self.given[1])
+        return self.given[0]
+
+    def as_path(self, way):
+        path = Path()
+        path.header.frame_id, path.header.stamp = "map", self.get_clock().now().to_msg()
+        for x, y, yaw in way:
+            p = PoseStamped(header=path.header)
+            p.pose.position.x, p.pose.position.y = float(x), float(y)
+            p.pose.orientation.z, p.pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
+            path.poses.append(p)
+        return path
+
+    def on_scan(self, m):
+        if self.matcher is None:
+            return
+        stamp = Time.from_msg(m.header.stamp)
+        try:
+            t = self.tf.lookup_transform("odom", m.header.frame_id, stamp).transform
+            k = self.tf.lookup_transform("map", "odom", Time()).transform
+        except TransformException:
+            return
+        turn = lambda q: 2 * math.atan2(q.z, q.w)
+        a, b = turn(k.rotation), turn(t.rotation)
+        x = k.translation.x + math.cos(a) * t.translation.x - math.sin(a) * t.translation.y
+        y = k.translation.y + math.sin(a) * t.translation.x + math.cos(a) * t.translation.y
+        r = np.asarray(m.ranges)
+        ok = np.isfinite(r) & (r > m.range_min) & (r < REACH)
+        way = a + b + m.angle_min + np.flatnonzero(ok) * m.angle_increment
+        points = np.stack([x + r[ok] * np.cos(way), y + r[ok] * np.sin(way)], axis=1)
+        now = stamp.nanoseconds * 1e-9
+        self.walkers.see(now, points[self.matcher.on_open_floor(points)], (x, y))
+        people = np.array([w[:2] for w in self.walkers.walking()]).reshape(-1, 2)
+        if len(people):
+            on_them = np.hypot(points[:, None, 0] - people[None, :, 0], points[:, None, 1] - people[None, :, 1]).min(axis=1) < 0.5
+            r = r.copy()
+            r[np.flatnonzero(ok)[on_them]] = np.nan             # neither an obstacle nor free floor
+            m.ranges = array("f", r.astype(np.float32).tobytes())
+        self.still.publish(m)
+        yaw = b + a                                     # the LiDAR looks the way the robot does
+        walking = self.walkers.walking()
+        waited_for = self.step_aside(now, walking, (x, y, yaw)) if self.aside else None
+        closed = []
+        for who in walking:
+            if waited_for and math.dist(who[:2], waited_for[:2]) < 0.1:
+                off = abs(-(x - who[0]) * math.sin(who[2]) + (y - who[1]) * math.cos(who[2]))
+                if off < self.side - 0.05 and math.dist(who[:2], (x, y)) < 1.0 + 0.6 * who[3]:
+                    closed.append((*who[:2], False))            # they are here and it is narrow: stand still until they have passed
+            else:
+                closed += closed_floor(who, (x, y, yaw), self.side)
+        lanes = [k[:4] for k in closed if k[-1]]
+        stopped = [p for p in self.walkers.just_stopped(now) if math.dist(p, (x, y)) < NEAR and math.cos(math.atan2(p[1] - y, p[0] - x) - yaw) > 0.6] + [k[:2] for k in closed if not k[-1]]
+        things = self.walkers.others()
+        things = things[np.hypot(things[:, 0] - x, things[:, 1] - y) < NEAR]
+        self.count += 1
+        busy = bool(lanes or stopped or len(things))
+        if (busy and self.count % 2) or (self.shown and not busy):
+            self.show(lanes, stopped, things, (x, y))
+
+    def on_points(self, m):
+        self.pictures += 1
+        if self.pictures % 2:                       # every other picture is enough
+            self.waiting["cloud"] = m
+
+    def on_cloud(self, m):
+        """One point for every 4 cm of what stands on the floor, without people."""
+        try:
+            t = self.tf.lookup_transform("base_footprint", m.header.frame_id, Time()).transform
+            o = self.tf.lookup_transform("odom", "base_footprint", Time.from_msg(m.header.stamp)).transform
+            k = self.tf.lookup_transform("map", "odom", Time()).transform
+        except TransformException:
+            return
+        at = {f.name: f.offset for f in m.fields}
+        raw = np.frombuffer(m.data, np.uint8).reshape(-1, m.point_step)
+        points = np.stack([raw[:, at[n]:at[n] + 4].copy().view(np.float32)[:, 0] for n in "xyz"], axis=1)
+        q = t.rotation
+        turn = np.array([[1 - 2 * (q.y ** 2 + q.z ** 2), 2 * (q.x * q.y - q.z * q.w), 2 * (q.x * q.z + q.y * q.w)],
+                         [2 * (q.x * q.y + q.z * q.w), 1 - 2 * (q.x ** 2 + q.z ** 2), 2 * (q.y * q.z - q.x * q.w)],
+                         [2 * (q.x * q.z - q.y * q.w), 2 * (q.y * q.z + q.x * q.w), 1 - 2 * (q.x ** 2 + q.y ** 2)]], np.float32)
+        with np.errstate(invalid="ignore"):
+            here = points @ turn.T + np.array([t.translation.x, t.translation.y, t.translation.z], np.float32)
+            stands = np.flatnonzero((here[:, 2] > LOW) & (here[:, 2] < HIGH) & (here[:, 0] < 3.3))
+        cell = np.floor(here[stands] / 0.04).astype(np.int64) + 256
+        stands = stands[np.unique((cell[:, 0] << 20) | (cell[:, 1] << 10) | cell[:, 2], return_index=True)[1]]
+        people = np.concatenate([self.walkers.things, np.array([w[:2] for w in self.walkers.walking()]).reshape(-1, 2)])
+        if len(people) and len(stands):
+            x, y = here[stands, 0], here[stands, 1]
+            for step in (o, k):
+                yaw = 2 * math.atan2(step.rotation.z, step.rotation.w)
+                c, s = math.cos(yaw), math.sin(yaw)
+                x, y = step.translation.x + c * x - s * y, step.translation.y + s * x + c * y
+            stands = stands[np.hypot(x[:, None] - people[None, :, 0], y[:, None] - people[None, :, 1]).min(axis=1) > GHOST]
+        kept = raw[stands]
+        self.low.publish(PointCloud2(header=m.header, height=1, width=len(kept), fields=m.fields, is_bigendian=m.is_bigendian,
+                                     point_step=m.point_step, row_step=m.point_step * len(kept), data=kept.tobytes(), is_dense=True))
+
+    def show(self, lanes=(), stopped=(), things=(), robot=(0.0, 0.0)):
+        grid = np.zeros(self.shape, bool)
+        if len(lanes) or len(stopped) or len(things):
+            rows, cols = (slice(max(int((v - o - REACH) / CELL), 0), max(int((v - o + REACH) / CELL), 0)) for v, o in ((robot[1], self.corner[1]), (robot[0], self.corner[0])))
+            cx, cy, near = self.cx[rows, cols], self.cy[rows, cols], grid[rows, cols]
+            for x0, y0, x1, y1 in lanes:
+                dx, dy = x1 - x0, y1 - y0
+                along = np.clip(((cx - x0) * dx + (cy - y0) * dy) / (dx * dx + dy * dy), 0, 1)
+                near |= np.hypot(cx - x0 - along * dx, cy - y0 - along * dy) < self.half
+            for x, y in stopped:
+                near |= np.hypot(cx - x, cy - y) < PAUSE
+            for x, y in np.unique(np.round(np.asarray(things).reshape(-1, 2) / CELL), axis=0) * CELL:
+                near |= np.hypot(cx - x, cy - y) < self.around
+        out = OccupancyGrid()
+        out.header.frame_id, out.header.stamp = "map", self.get_clock().now().to_msg()
+        out.info.resolution, out.info.height, out.info.width = CELL, *self.shape
+        out.info.origin.position.x, out.info.origin.position.y = self.corner
+        out.info.origin.orientation.w = 1.0
+        out.data = array("b", (grid * np.int8(100)).tobytes())
+        self.mask.publish(out)
+        self.shown = bool(grid.any())
+
+
+def main():
+    rclpy.init()
+    node, executor = PeopleAhead(), EventsExecutor()
+    executor.add_node(node)
+    try:
+        executor.spin()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        pass
+
+
+if __name__ == "__main__":
+    main()

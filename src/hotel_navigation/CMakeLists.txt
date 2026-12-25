@@ -14,6 +14,10 @@ find_package(rclcpp REQUIRED)
 find_package(geometry_msgs REQUIRED)
 find_package(nav_msgs REQUIRED)
 find_package(sensor_msgs REQUIRED)
+find_package(behaviortree_cpp REQUIRED)
+find_package(nav2_behavior_tree REQUIRED)
+find_package(nav2_util REQUIRED)
+find_package(tf2_ros REQUIRED)
 
 foreach(node velocity_smoother gyro_bias)
   add_executable(${node} src/${node}.cpp)
@@ -22,9 +26,16 @@ foreach(node velocity_smoother gyro_bias)
   install(TARGETS ${node} DESTINATION lib/${PROJECT_NAME})
 endforeach()
 
+# Nodes for the behaviour tree, loaded by Nav2's bt_navigator
+add_library(hotel_navigation_bt SHARED src/step_aside.cpp)
+target_compile_features(hotel_navigation_bt PUBLIC cxx_std_17)
+target_compile_definitions(hotel_navigation_bt PRIVATE BT_PLUGIN_EXPORT)
+ament_target_dependencies(hotel_navigation_bt behaviortree_cpp geometry_msgs nav2_behavior_tree nav2_util nav_msgs rclcpp tf2_ros)
+install(TARGETS hotel_navigation_bt DESTINATION lib)
+
 ament_python_install_package(hotel_navigation)
 
-install(DIRECTORY config launch maps DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS scripts/keepouts scripts/make_map DESTINATION lib/${PROJECT_NAME})
+install(DIRECTORY behavior_trees config launch maps DESTINATION share/${PROJECT_NAME})
+install(PROGRAMS scripts/keepouts scripts/localisation_watch scripts/make_map scripts/people_ahead DESTINATION lib/${PROJECT_NAME})
 
 ament_package()
