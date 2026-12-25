@@ -4,16 +4,25 @@
 """
 import math
 
+from support import geometry as geo
 from support import measure
-from support.plan import DOCK, LAYOUT, ROOMS
-from support.results import at_most, exactly
+from support.plan import DOCK, LAYOUT, ROOMS, STOP_DISTANCE
+from support.results import at_least, at_most, exactly
 
 PLACES = [*[(LAYOUT["rooms"][n]["stop"], f"room {n}") for n in ROOMS],
-          (dict(x=5.0, y=-1.6, yaw=math.pi / 2), "the lobby"), (dict(x=2.6, y=1.6, yaw=-0.5), "behind the sofa group")]
+          (dict(x=5.0, y=-1.6, yaw=math.pi / 2), "the lobby"), (dict(x=2.3, y=1.9, yaw=-0.5), "behind the sofa group")]
+
+
+def free_ahead(place):
+    """How far the plan leaves the way free in front of a robot that stands there."""
+    pose = [0, place["x"], place["y"], place["yaw"]]
+    return min(float(geo.ahead_of_polygon(pose, geo.box_corners(b)[None])[0]) for b in geo.fixed_boxes())
 
 
 def test_ten_dockings(simulation, report, keep):
     r, moments = simulation.recorder, []
+    for place, name in PLACES:                    # nearer than this the robot has to stop, so it could never get there
+        report.add(at_least(f"free ahead of {name}", free_ahead(place), STOP_DISTANCE, "m"))
     for number, (place, name) in enumerate(PLACES, 1):
         out = simulation.undock()
         s = DOCK["staging"]

@@ -22,6 +22,7 @@ def pytest_addoption(parser):
     group.addoption("--drive-topic", default="/cmd_vel_nav", help="where tests that steer by hand send their commands")
     group.addoption("--results", default=None, help="folder for measured numbers (default generated/test_results)")
     group.addoption("--clock", type=float, default=6.0, help="simulated seconds for each real one, stand-in robot only")
+    group.addoption("--trips", type=int, default=24, help="how many trips test_trips.py makes, 8 or more so that every door is touched")
     group.addoption("--headed", action="store_true", help="show the browser")
 
 
@@ -31,8 +32,8 @@ def options(request):
     folder = Path(get("--results") or ROOT / "generated" / "test_results")
 
     class Options:
-        world, robot, service, people, drive_topic, clock, headed, mode = (get(f"--{n}") for n in (
-            "world", "robot", "service", "people", "drive-topic", "clock", "headed", "mode"))
+        world, robot, service, people, drive_topic, clock, headed, mode, trips = (get(f"--{n}") for n in (
+            "world", "robot", "service", "people", "drive-topic", "clock", "headed", "mode", "trips"))
         results = folder if folder.is_absolute() else ROOT / folder
     return Options
 

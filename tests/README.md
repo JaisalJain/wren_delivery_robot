@@ -23,6 +23,7 @@ Google Chrome; no browser is downloaded.
 | `--service real\|stand-in` | The delivery service itself, or a small imitation used to prove the tests |
 | `--people` | With guests walking about |
 | `--mode mapping` | Start the simulation as for making a map, without navigation |
+| `--trips NUMBER` | How many trips `test_trips.py` makes, 24 by default. Every door is touched, so 8 at least |
 | `--results FOLDER` | Where the numbers go. Default `generated/test_results` |
 
 Every test writes `<file>.<test>.json` with each measured number, its limit and whether it passed. Long drives also leave `<file>.<test>.run.json.gz`, a
@@ -39,8 +40,8 @@ recording that can be judged again.
 | `test_odometry.py` | Drift of the EKF over 10 m and a full turn |
 | `test_map.py` | Distance between the map and the floor plan, both ways round: worst, 95 % and mean |
 | `test_tags.py` | The room check says yes at the right door only |
-| `test_trips.py` | 24 trips: arrival error, contacts, closest distances, speeds and accelerations |
-| `test_docking.py` | 10 dockings from different places |
+| `test_trips.py` | 24 trips, or as many as `--trips` says: arrival error, contacts, closest distances, speeds and accelerations |
+| `test_docking.py` | 10 dockings from different places, none of them inside the stop distance of a wall or furniture |
 | `test_dock_obstacles.py` | Something stands behind the docked robot when it is told to leave |
 | `test_situations.py` | Suitcases, trolleys, blocked corridors, people, a silent LiDAR, a shove |
 | `test_web_api.py` | Shapes, refusals, keys, passcode, live updates |

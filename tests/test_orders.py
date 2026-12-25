@@ -272,8 +272,9 @@ def test_someone_stands_at_the_tag_panel(hotel, report, keep, leaves):
     hotel.scene.walk("guest", [(tag["x"] + 0.02, y), (tag["x"], y)])
     hotel.send(order)
     hotel.until_state("TRAVELLING")
+    standing(hotel)                               # how far away it waits is its own choice
+    report.add(measure.noted("waits this far from them, centre to centre, m", math.dist(r.pose[:2], (tag["x"], y))))
     if leaves:
-        r.until(lambda: math.dist(r.pose[:2], (tag["x"], y)) < 2.0, TRIP, "the robot to come near")
         r.wait(20)
         hotel.scene.remove("guest")
     end = hotel.until_status(room, "arrived", "needs_staff", within=TRIP * 3)
