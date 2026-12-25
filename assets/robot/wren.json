@@ -1,0 +1,372 @@
+{
+ "visuals": [
+  {
+   "name": "body",
+   "file": "wren_body.glb",
+   "at": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "triangles": 42833,
+   "min": [
+    -0.2668,
+    -0.2068,
+    0.018
+   ],
+   "max": [
+    0.2668,
+    0.2068,
+    0.554
+   ]
+  },
+  {
+   "name": "metal_body",
+   "file": "wren_metal_body.glb",
+   "at": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "triangles": 15721,
+   "min": [
+    -0.2591,
+    -0.2061,
+    0.006
+   ],
+   "max": [
+    0.2591,
+    0.2061,
+    0.5542
+   ]
+  },
+  {
+   "name": "glass",
+   "file": "wren_glass.glb",
+   "at": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "triangles": 900,
+   "min": [
+    0.139,
+    -0.14,
+    0.4051
+   ],
+   "max": [
+    0.2121,
+    0.14,
+    0.5297
+   ]
+  },
+  {
+   "name": "wheel",
+   "file": "wren_wheel.glb",
+   "at": [
+    [
+     0.0,
+     0.179,
+     0.075
+    ],
+    [
+     0.0,
+     -0.179,
+     0.075
+    ]
+   ],
+   "triangles": 4672,
+   "min": [
+    -0.075,
+    -0.0169,
+    -0.075
+   ],
+   "max": [
+    0.075,
+    0.0169,
+    0.075
+   ]
+  },
+  {
+   "name": "metal_wheel",
+   "file": "wren_metal_wheel.glb",
+   "at": [
+    [
+     0.0,
+     0.179,
+     0.075
+    ],
+    [
+     0.0,
+     -0.179,
+     0.075
+    ]
+   ],
+   "triangles": 2128,
+   "min": [
+    -0.0548,
+    -0.0148,
+    -0.0548
+   ],
+   "max": [
+    0.0548,
+    0.0148,
+    0.0548
+   ]
+  },
+  {
+   "name": "caster",
+   "file": "wren_caster.glb",
+   "at": [
+    [
+     0.205,
+     0.0,
+     0.03
+    ],
+    [
+     -0.205,
+     0.0,
+     0.03
+    ]
+   ],
+   "triangles": 1176,
+   "min": [
+    -0.042,
+    -0.0186,
+    -0.03
+   ],
+   "max": [
+    0.018,
+    0.0186,
+    0.036
+   ]
+  },
+  {
+   "name": "turret",
+   "file": "wren_turret.glb",
+   "at": [
+    [
+     0.0,
+     0.0,
+     0.6
+    ]
+   ],
+   "triangles": 2544,
+   "min": [
+    -0.056,
+    -0.056,
+    -0.0142
+   ],
+   "max": [
+    0.056,
+    0.056,
+    0.03
+   ]
+  },
+  {
+   "name": "metal_turret",
+   "file": "wren_metal_turret.glb",
+   "at": [
+    [
+     0.0,
+     0.0,
+     0.6
+    ]
+   ],
+   "triangles": 7584,
+   "min": [
+    -0.07,
+    -0.07,
+    -0.0474
+   ],
+   "max": [
+    0.07,
+    0.07,
+    0.0283
+   ]
+  },
+  {
+   "name": "light_band",
+   "file": "wren_light_band.glb",
+   "at": [
+    [
+     0.0,
+     0.0,
+     0.0
+    ]
+   ],
+   "triangles": 1624,
+   "min": [
+    -0.2098,
+    -0.1594,
+    0.198
+   ],
+   "max": [
+    0.2098,
+    0.1594,
+    0.2118
+   ]
+  }
+ ],
+ "triangles_total": 87158,
+ "collision": [
+  {
+   "name": "base",
+   "shape": "box",
+   "size": [
+    0.5336,
+    0.4136,
+    0.1105
+   ],
+   "centre": [
+    0.0,
+    0.0,
+    0.1003
+   ]
+  },
+  {
+   "name": "shoulder",
+   "shape": "box",
+   "size": [
+    0.474,
+    0.386,
+    0.057
+   ],
+   "centre": [
+    0.0,
+    0.0,
+    0.184
+   ]
+  },
+  {
+   "name": "cabinet",
+   "shape": "box",
+   "size": [
+    0.4401,
+    0.3424,
+    0.3415
+   ],
+   "centre": [
+    -0.0077,
+    0.0,
+    0.3833
+   ]
+  },
+  {
+   "name": "turret",
+   "shape": "cylinder",
+   "radius": 0.07,
+   "length": 0.076,
+   "centre": [
+    0.0,
+    0.0,
+    0.592
+   ]
+  },
+  {
+   "name": "wheel",
+   "shape": "cylinder",
+   "radius": 0.075,
+   "length": 0.034,
+   "axis": "y",
+   "centre": [
+    [
+     0.0,
+     0.179,
+     0.075
+    ],
+    [
+     0.0,
+     -0.179,
+     0.075
+    ]
+   ]
+  },
+  {
+   "name": "caster",
+   "shape": "sphere",
+   "radius": 0.03,
+   "centre": [
+    [
+     0.205,
+     0.0,
+     0.03
+    ],
+    [
+     -0.205,
+     0.0,
+     0.03
+    ]
+   ]
+  }
+ ],
+ "camera": {
+  "x": 0.185,
+  "z": 0.45,
+  "tilt_deg": 0,
+  "hfov_deg": 69
+ },
+ "depth_camera": {
+  "x": 0.145,
+  "z": 0.51,
+  "tilt_deg": 20.0,
+  "hfov_deg": 87.0,
+  "vfov_deg": 61.0
+ },
+ "lidar": {
+  "x": 0,
+  "z": 0.6,
+  "open_from": 0.588,
+  "open_to": 0.612,
+  "stem_radius": 0.0235
+ },
+ "charging": {
+  "x": [
+   -0.025,
+   0.025
+  ],
+  "y": [
+   -0.06,
+   0.06
+  ],
+  "width": 0.014,
+  "above_floor": 0.006
+ },
+ "bay": {
+  "x": [
+   -0.1582,
+   0.1392
+  ],
+  "bottle_side": {
+   "y": [
+    0.0,
+    0.147
+   ],
+   "floor": 0.2258,
+   "clear_height": 0.2864
+  },
+  "shelf_side_floor": {
+   "y": [
+    -0.147,
+    0.0
+   ],
+   "floor": 0.2258,
+   "clear_height": 0.1312
+  },
+  "shelf": {
+   "y": [
+    -0.145,
+    -0.008
+   ],
+   "floor": 0.3714,
+   "clear_height": 0.1408
+  },
+  "note": "Above z = 0.42 the front of the bay rakes back with the screen, by 0.65 m for each metre of height."
+ }
+}
