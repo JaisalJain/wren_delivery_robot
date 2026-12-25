@@ -19,7 +19,7 @@ from meshkit import Atlas, Chart
 from shell import WING, Shell
 
 FABRICS = ROOT / "assets/props/materials_fabric/materials_fabric.blend"
-LAMP_PROPS = ("sconce",)
+LAMP_PROPS = ("sconce", "lamp_", "floor_lamp", "counter_lamp")
 WREN_SHADOW = dict(half_length=.2668, half_width=.2068, corner=.05, grow=[-.045 + .017 * i for i in range(7)], transparency=.80)
 MAP_SIZE = {"wren": 2048, "room_101": 2048, "room_107": 2048}   # pixels; 4096 for the parts of the building
 PROP_DENSITY = 0.7          # light map fineness of furniture, compared with the walls

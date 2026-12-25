@@ -167,7 +167,8 @@ def light(coll, p, art):
     if p["prop"] == "sconce":
         lights.bulb(coll, "light_" + n, at(0, -.068, .04), L["sconce"], .015)
     elif p["prop"] == "lamps":
-        lights.bulb(coll, "light_" + n, at(0, 0, .36), L["table_lamp"], .03)
+        mark = next((o for o in p["collection"].all_objects if o.name.split(".")[0] == "light_0"), None) if p.get("collection") else None
+        lights.bulb(coll, "light_" + n, at(0, 0, .36), mark.get("lumens", L["table_lamp"]) if mark else L["table_lamp"], .03)
     elif p["prop"] == "tag_panel":
         turn = M.to_3x3().to_4x4()
         aim = Matrix.Rotation(math.radians(-30), 4, "X")

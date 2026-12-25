@@ -19,6 +19,8 @@ from layout import derive, load  # noqa: E402
 CFG = load()
 PLAN = derive(CFG)
 PROPS = yaml.safe_load((Path(__file__).with_name("props.yaml")).read_text())
+for _p in PROPS["placements"]:      # YAML reads a bare `on` as True
+    _p["at"] = {("on" if k is True else k): v for k, v in _p["at"].items()}
 JOINS = PROPS["joins"]
 
 CEILING = PLAN["ceiling_height"]

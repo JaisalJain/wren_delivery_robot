@@ -194,7 +194,9 @@ def surface(mat, out_dir):
     if p.inputs["Emission Strength"].default_value > 0:
         out["glow_map"], k = picture(p.inputs["Emission Color"]), p.inputs["Emission Strength"].default_value
         if out["glow_map"]:
-            out["glow"] = list(SHADE)
+            image = next((n.image for n in p.id_data.nodes if n.type == "TEX_IMAGE" and n.image and "glow" in n.image.name.lower()), None)
+            seen_by_camera = image and "/lamps/" in image.filepath.replace("\\", "/")      # that picture was made with the hotel's camera
+            out["glow"] = [1.0, 1.0, 1.0] if seen_by_camera else list(SHADE)
         else:
             c = through_camera(np.array([[[v * k for v in p.inputs["Emission Color"].default_value[:3]]] * 4] * 4, "f4"), Path(bpy.app.tempdir))[0, 0]
             out["glow"] = [round(float(v), 4) for v in c]
