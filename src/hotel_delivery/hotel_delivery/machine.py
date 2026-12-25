@@ -108,6 +108,8 @@ class Machine:
             raise Refused("not_found", "We could not find that order.")
         serving = order_id == trip.order_id
         if action == "loaded":
+            if order.status not in (o.RECEIVED, o.BEING_PREPARED, o.CANCELLED):
+                return                      # it has been loaded before, or it could not have come this far
             if not (serving and trip.state == WAITING_FOR_LOAD):
                 raise Refused("not_allowed_now", "This order is waiting its turn." if order.status == o.RECEIVED
                               else "This order has already been sent or closed.")

@@ -289,6 +289,19 @@ def test_refusals(s):
     assert s.state == m.WAITING_FOR_LOAD and s.status(first) == o.BEING_PREPARED
 
 
+def test_loaded_twice_makes_one_trip(s):
+    """A tablet that lost the answer asks again: at once, on the way and when everything is over."""
+    order = s.order(105)
+    waiting = s.order(106)
+    s.machine.act(order, "loaded")
+    before = s.machine.trip
+    s.machine.act(order, "loaded")
+    assert s.machine.trip == before and s.status(order) == o.ON_THE_WAY
+    assert refused(s.machine.act, waiting, "loaded") == "not_allowed_now"
+    s.machine.act(waiting, "cancel")
+    assert refused(s.machine.act, waiting, "loaded") == "not_allowed_now"
+
+
 # ---------------------------------------------------------------- killed and started again
 
 def finish(s, seconds=6000):
