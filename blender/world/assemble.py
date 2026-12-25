@@ -57,7 +57,7 @@ def build(sh):
     scene.collection.children.link(lamps)
     lib, absent = Library(), set()
     everything = list(placements.everything(sh))
-    art = pictures(everything)
+    art = pictures(everything, lib)
     for p in everything:
         coll = lib.get(p["prop"], p["variant"])
         if coll is None:
@@ -69,6 +69,7 @@ def build(sh):
             props.objects.link(ob)
         light(lamps, dict(p, collection=coll), art)
     daylight(lamps, sh)
+    bedrooms(lamps)
     outside(scene.collection)
     wren(scene)
     tags(scene)
@@ -111,6 +112,13 @@ def daylight(coll, sh):
             lights.window(coll, f"dusk_{e.name}_{w['s']:.1f}", Matrix.Translation((x, y, z)) @ turn, w["width"], w["head"] - w["sill"])
 
 
+def bedrooms(coll):
+    for r in CFG["rooms"]:
+        if r["open"]:
+            (x0, x1), (y0, y1) = r["interior"]["x"], r["interior"]["y"]
+            lights.bedroom(coll, f"bedroom_{r['number']}", (x0 + x1) / 2, (y0 + y1) / 2, CEILING - .03)
+
+
 def at_room(room):
     stop = PLAN["rooms"][room]["stop"]
     return Matrix.Translation((stop["x"], stop["y"], 0)) @ Matrix.Rotation(stop["yaw"], 4, "Z")
@@ -145,16 +153,22 @@ def tags(scene):
         me = bpy.data.meshes.new(f"tag_{n}")
         h = size / 2
         me.from_pydata([(0, -h, -h), (0, h, -h), (0, h, h), (0, -h, h)], [], [(0, 1, 2, 3)])
-        me.uv_layers.new(name="UVMap").data.foreach_set("uv", [0, 0, 1, 0, 1, 1, 0, 1])
+        me.uv_layers.new(name="UVMap").data.foreach_set("uv", [1, 0, 1, 1, 0, 1, 0, 0])
         me.materials.append(m)
         ob = bpy.data.objects.new(f"tag_{n}", me)
         ob.matrix_world = Matrix.Translation((t["x"], t["y"], t["z"])) @ Matrix.Rotation(t["facing"], 4, "Z")
         scene.collection.objects.link(ob)
 
 
-def pictures(everything):
-    """Where the pictures hang, for the spots that light them."""
-    return [p["matrix"].translation.copy() for p in everything if p["prop"] == "art_frames"]
+def pictures(everything, lib):
+    """Where the pictures hang, for the spots that light them: middle, how many hang side by side, half a width, height of the top edge."""
+    out = []
+    for p in (p for p in everything if p["prop"] == "art_frames"):
+        frames = [o for o in lib.get(p["prop"], p["variant"]).all_objects if o.name.startswith(("art_frame_", "metal_art_frame_"))]
+        box, k, n = [o.matrix_basis @ Vector(c) for o in frames for c in o.bound_box], p["matrix"].to_scale()[0], len(p["pieces"])
+        half = max(v.x for v in box) - abs(p["pieces"][0])
+        out += [(p["matrix"] @ Vector((dx, 0, 0)), n, half * k, p["matrix"].translation.z + max(v.z for v in box) * k) for dx in p["pieces"]]
+    return out
 
 
 def light(coll, p, art):
@@ -180,9 +194,13 @@ def light(coll, p, art):
         if n.startswith("spots"):
             lights.spot(coll, "light_" + n, (x, y, z + .02), (x, y, 0), L["beam"], 46, 1.0)
         else:
-            # Leans towards the picture beside it
-            near = min(art, key=lambda q: (q.xy - Vector((x, y))).length)
-            lights.spot(coll, "light_" + n, (x, y, z + .02), (near.x, near.y, 1.55), L["picture_spot"], 34, .8)
+            # Leans towards the picture beside it. Light from the fitting itself, close to the wall, would graze it and draw a pointed
+            # flame above the frame. So it starts further out, just under the ceiling, and the beam's upper edge ends just over the frame
+            near, group, half, top = min(art, key=lambda q: (q[0].xy - Vector((x, y))).length)
+            away, high, beam = lights.PICTURE["from_wall"], z - .01, lights.PICTURE["wide" if half > .42 else "narrow"]
+            lean = math.atan(away / (high - top - lights.PICTURE["over"])) - math.radians(beam["angle"]) / 2
+            out = near.xy + (Vector((x, y)) - near.xy).normalized() * away
+            lights.spot(coll, "light_" + n, (*out, high), (near.x, near.y, high - away / math.tan(lean)), L["picture_spot"] * beam["share"] * (1 if group == 1 else .7), beam["angle"], 1.0)
     elif p["prop"] == "door":
         mid = -CFG["doors"]["recess_depth"] / 2
         lights.spot(coll, "light_" + n, M @ Vector((0, mid, 2.43)), M @ Vector((0, mid + .05, 0)), L["door"], 70, .9)

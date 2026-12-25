@@ -437,7 +437,8 @@ class Shell:
         for p in PROPS["placements"]:
             if p["prop"] == "art_frames":
                 e = by[wall_name(p["at"]["wall"], p["at"]["along"])]
-                out.append(tuple(e.xy(e.along(p["at"]["along"]), next(q["at"]["from_wall"] for q in PROPS["placements"] if q["id"] == "art_spots"))))
+                away = next(q["at"]["from_wall"] for q in PROPS["placements"] if q["id"] == "art_spots")
+                out += [tuple(e.xy(e.along(p["at"]["along"]) + dx, away)) for dx in p.get("pieces", [0])]
         return out
 
     def ceiling(self, spots):
@@ -589,7 +590,7 @@ class Shell:
                 self.boards(zone, r)
         zones = {}
         for (zone, part), b in self.b.items():
-            lit = part not in ("light_cove", "glass", "metal_rail", "metal_plates", "dark")
+            lit = part not in ("light_cove", "glass", "dark")
             zones.setdefault(zone, Atlas(zone, texels))
             ob = b.make(self.coll, zones[zone] if lit else None, sharp=44 if part == "flutes" else 30)
             ob["zone"], ob["part"], ob["finish"] = zone, part, PARTS[part]

@@ -8,8 +8,10 @@ from design import PLAN
 from finishes import warm
 
 PER_LUMEN = 1 / 177.0       # watts of Blender light that look like one lumen of white
-LUMENS = {"beam": 640, "picture_spot": 210, "door": 190, "sconce": 290, "tag": 55, "table_lamp": 300, "niche": 110, "window": 90}
+LUMENS = {"beam": 640, "picture_spot": 210, "door": 190, "sconce": 290, "tag": 55, "table_lamp": 300, "niche": 110, "window": 90, "bedroom": 1000}
 COVE_LM_PER_M = 48
+# Spots over pictures: brightest on the picture, not on the plaster above it (measured). over: how far the light reaches above the frame
+PICTURE = {"from_wall": .50, "over": .10, "narrow": {"angle": 36, "share": 1}, "wide": {"angle": 46, "share": 1.5}}
 CAMERA_WHITE, CAMERA_TINT = 2680, -20        # the camera is set so that ivory plaster in this light looks ivory (measured); kelvin
 
 
@@ -52,6 +54,13 @@ def window(coll, name, matrix, width, height):
     """What is left of the daylight outside one window. Shines along its own -Z; the camera does not see it."""
     ob, d = _add(coll, name, "AREA", matrix, 9000)
     d.shape, d.size, d.size_y, d.energy = "RECTANGLE", width, height, LUMENS["window"] * PER_LUMEN
+    ob.visible_camera = ob.visible_glossy = False
+    return ob
+
+
+def bedroom(coll, name, x, y, z):
+    """The lamps of a bedroom that nobody can see from its door. Without them the open doors show black rooms."""
+    ob = strip(coll, name, Matrix.Translation((x, y, z)), 1.4, 1.4, LUMENS["bedroom"])
     ob.visible_camera = ob.visible_glossy = False
     return ob
 

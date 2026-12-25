@@ -1,7 +1,8 @@
 """The real-time hotel: every surface that shares a finish becomes one mesh per zone, with room for baked light.
 
 Names decide how a prop's parts are treated, whatever the prop:
-  metal_*   no baked light; it lives from reflections
+  metal_*   no baked light; it lives from reflections. Rails, door fittings and tag frames are an exception: they are small and
+            stand in even light, so half of their brass is baked (kind `brass`)
   glow_*    lit shades and bulbs: exported with their own glow, but the path-traced version takes their place while baking
   others    receive baked light
 """
@@ -10,6 +11,7 @@ import math
 import bmesh
 import bpy
 import numpy as np
+from mathutils import Vector
 
 import assemble
 import finishes
@@ -19,9 +21,11 @@ from meshkit import Atlas, Chart
 from shell import WING, Shell
 
 FABRICS = ROOT / "assets/props/materials_fabric/materials_fabric.blend"
-LAMP_PROPS = ("sconce", "lamp_", "floor_lamp", "counter_lamp")
+LAMP_PROPS = ("sconce", "lamp_", "counter_lamp")        # not the floor lamp: its pole stands far below the shade
 WREN_SHADOW = dict(half_length=.2668, half_width=.2068, corner=.05, grow=[-.045 + .017 * i for i in range(7)], transparency=.80)
-MAP_SIZE = {"wren": 2048, "room_101": 2048, "room_107": 2048}   # pixels; 4096 for the parts of the building
+FINEST = {"wren": 1200, "lifts": 900}         # texels a metre at most; 400 elsewhere. The doors' narrow reeds need several each
+MAP_SIZE = {"wren": 2048, "lifts": 4096, "room_101": 2048, "room_107": 2048}   # pixels; 4096 for the parts of the building
+BAKED_BRASS = ("door", "tag_panel", "lift_doors")      # props whose metal gets baked light
 PROP_DENSITY = 0.7          # light map fineness of furniture, compared with the walls
 
 
@@ -34,6 +38,15 @@ def _coll(name):
 def kind(name):
     n = name.lower()
     return "metal" if n.startswith("metal") else "glow" if n.startswith("glow") else "lit"
+
+
+def half_baked(mat, seen):
+    """The same brass under a name of its own: export.py gives it baked light and only half its reflections."""
+    key = "lit " + mat.name
+    if key not in seen:
+        seen[key] = mat.copy()
+        seen[key].name = mat.name.split(".")[0].removesuffix("_baked").removesuffix("_gz") + "_lit"
+    return seen[key]
 
 
 def split(me):
@@ -189,41 +202,40 @@ def build(sh, shell_coll):
     out, only_bake, lamps = _coll("live"), _coll("baking_only"), _coll("lights")
     work, pieces = _coll("work"), []                    # (zone, kind, object, places in the light map)
     for zone, atlas in sh.atlases.items():
-        pieces += [(zone, "lit", ob, lm) for ob, lm in atlas.items]
+        pieces += [(zone, "brass" if ob["part"].startswith("metal") else "lit", ob, lm) for ob, lm in atlas.items]
     for ob in list(shell_coll.objects):
-        if ob["part"].startswith("metal"):
-            pieces.append((ob["zone"], "metal", ob, None))
-        elif ob["part"] in ("glass", "dark"):
+        if ob["part"] in ("glass", "dark"):
             pieces.append((ob["zone"], "plain", ob, None))
         elif ob["part"] == "light_cove":
             strip = ob.copy()
             strip.data = ob.data.copy()
             only_bake.objects.link(strip)
             pieces.append((ob["zone"], "glow", ob, None))
-    finishes.hm.to_baked([p[2] for p in pieces if p[1] in ("lit", "metal")])
+    finishes.hm.to_baked([p[2] for p in pieces if p[1] in ("lit", "brass")])
     runner(pieces)
 
     lib, fine = assemble.Library(live=True), assemble.Library()
     dg, cache = bpy.context.evaluated_depsgraph_get(), {}
     everything = list(placements.everything(sh))
-    art = assemble.pictures(everything)
+    art = assemble.pictures(everything, fine)
     for p in everything:
         coll = lib.get(p["prop"], p["variant"])
         assemble.light(lamps, dict(p, collection=coll), art)
         if coll is None:
             continue
-        zone = Shell.zone(*p["matrix"].translation[:2])
+        zone = Shell.zone(*(p["matrix"] @ Vector((0, -.1, 0)))[:2])      # a step in front of it: many origins lie exactly on a wall
         for src in [o for o in coll.all_objects if o]:      # a list, because new objects are made on the way
             if src.type != "MESH":
                 continue
             k, key = kind(src.name), (coll.name_full, src.name_full)
+            k = "brass" if k == "metal" and p["prop"] in BAKED_BRASS else k
             if key not in cache:
                 me = bpy.data.meshes.new_from_object(src.evaluated_get(dg)) if src.modifiers else src.data.copy()
                 cache[key] = []
                 for part in split(me):
                     part.transform(src.matrix_basis)
                     lm = None
-                    if k == "lit":
+                    if k in ("lit", "brass"):
                         t = bpy.data.objects.new("unwrap", part)
                         work.objects.link(t)
                         bpy.context.view_layer.update()
@@ -235,7 +247,8 @@ def build(sh, shell_coll):
                 ob.data.transform(p["matrix"])
                 if any(m and m.name.split(".")[0] in finishes.SURFACES for m in ob.data.materials):
                     finishes.hm.to_baked([ob])          # a stand-in still carries the path-traced finishes
-                pieces.append((zone, k, ob, recentre(lm) if lm else None))
+                apart = "lifts" if k == "brass" and p["prop"] == "lift_doors" else zone        # they fill much of a light map
+                pieces.append((apart, k, ob, recentre(lm) if lm else None))
         pretty = fine.get(p["prop"], p["variant"])
         for src in [o for o in pretty.all_objects if o] if pretty else ():
             if src.type == "MESH" and kind(src.name) == "glow":
@@ -244,6 +257,7 @@ def build(sh, shell_coll):
                 only_bake.objects.link(ob)
 
     assemble.daylight(lamps, sh)
+    assemble.bedrooms(lamps)
     view = assemble.outside(work)
     work.objects.unlink(view)
     pieces.append(("outside", "glow", view, None))
@@ -254,14 +268,15 @@ def build(sh, shell_coll):
     for zone, k, ob, lm in pieces:
         near_lamp = k == "metal" and ob.name.startswith(LAMP_PROPS)     # brass beside a bulb mirrors the bulb
         mat = local(ob.data.materials[0] if ob.data.materials else None, seen)
+        mat = half_baked(mat, seen) if k == "brass" else mat
         ob.data.materials.clear()
         ob.data.materials.append(mat)
-        extra = "_by_lamp" if near_lamp else "_" + ob["link"] if "link" in ob else f"_shadow_{ob['sheet']}" if "sheet" in ob else ""
+        extra = "_by_lamp" if near_lamp else "_hinges" if "metal_hinges" in ob.name else "_" + ob["link"] if "link" in ob else f"_shadow_{ob['sheet']}" if "sheet" in ob else ""
         if lm:
             atlases.setdefault(zone, Atlas(zone, MAP_SIZE.get(zone, 4096))).items.append((ob, lm))
         groups.setdefault((zone, k, mat.name.split(".")[0], extra), []).append(ob)
     for zone, a in atlases.items():
-        print(f"light map {zone}: {a.pack():.0f} texels per metre for {len({id(c) for _, l in a.items for c, _, _ in l})} pieces")
+        print(f"light map {zone}: {a.pack(FINEST.get(zone, 400)):.0f} texels per metre for {len({id(c) for _, l in a.items for c, _, _ in l})} pieces")
     total = 0
     for (zone, k, mat, extra), obs in groups.items():
         for o in obs:

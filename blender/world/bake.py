@@ -17,10 +17,7 @@ import bpy
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import finishes  # noqa: E402
-from design import ROOT  # noqa: E402
-
-# Turn of a square 90 degree camera for each side of the cube, as tools/make_cubemap.py expects them
-SIDES = {"east": (90, 0, -90), "west": (90, 0, 90), "north": (90, 0, 0), "south": (90, 0, 180), "up": (180, 0, 0), "down": (0, 0, 0)}
+from design import ROOT, SIDES  # noqa: E402
 
 
 def gpu(scene):
@@ -45,7 +42,7 @@ def hang(mat, image):
 
 def bake(zone, size, out, part=0, only=None):
     scene = bpy.context.scene
-    obs = [o for o in bpy.data.objects if o.get("zone") == zone and o.get("kind") == "lit"]
+    obs = [o for o in bpy.data.objects if o.get("zone") == zone and o.get("kind") in ("lit", "brass")]
     if not obs:
         raise SystemExit(f"nothing to bake in {zone}")
     size = min(size, obs[0].get("map", size))
@@ -65,6 +62,12 @@ def bake(zone, size, out, part=0, only=None):
     bpy.context.view_layer.objects.active = copies[0]
     bpy.ops.object.join()
     whole = bpy.context.view_layer.objects.active
+    for m in whole.data.materials:              # metal shows no light of its own to bake, so its brass counts as paint here
+        if m.name.split(".")[0].endswith("_lit"):
+            p = next(n for n in m.node_tree.nodes if n.type == "BSDF_PRINCIPLED")
+            for l in list(p.inputs["Metallic"].links):
+                m.node_tree.links.remove(l)
+            p.inputs["Metallic"].default_value = 0.0
     for what, passes in (("light", {"DIRECT", "INDIRECT"}), ("seen", {"COLOR"}), ("colour", {"COLOR"})):
         if part and what != "light" or only and what != only:
             continue

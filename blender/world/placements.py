@@ -29,7 +29,8 @@ def everything(sh):
     done = {}
 
     def out(p, matrix, name=None, variant=None, **extra):
-        q = dict(id=name or p["id"], prop=p["prop"], variant=variant or p.get("variant"), matrix=matrix, **extra)
+        q = dict(id=name or p["id"], prop=p["prop"], variant=variant or p.get("variant"), pieces=p.get("pieces", [0]),
+                 matrix=matrix @ Matrix.Scale(p.get("scale", 1), 4), **extra)
         done[q["id"]] = q
         return q
     for p in PROPS["placements"]:
@@ -46,8 +47,9 @@ def everything(sh):
             r = next(d for d in CFG["service_doors"] if d["name"] == at["door"])
             e = edges[r["wall"]]
             yield out(p, _on_wall(e, e.along(r["center"]), 0, d=-DEPTH + DOOR_FORWARD))
-        elif "wall" in at and at["wall"].startswith("room_"):
-            continue                                    # curtains of the bedrooms: placed with the bedrooms
+        elif "window" in at:
+            e, w = next((e, w) for e in sh.bedroom_edges for w in e.windows if w["key"] == at["window"])
+            yield out(p, _matrix(*e.xy(w["s"]), 0, p["yaw"]))
         elif "wall" in at:
             e = edges[wall_name(at["wall"], at["along"])]
             m = _on_wall(e, e.along(at["along"]), at.get("z", 0), at.get("on"))
@@ -57,7 +59,8 @@ def everything(sh):
             f = math.sin(math.radians(yaw)), -math.cos(math.radians(yaw))
             c = (b["x0"] + b["x1"]) / 2, (b["y0"] + b["y1"]) / 2
             if not at.get("centred"):
-                c = c[0] - f[0] * (b["x1"] - b["x0"]) / 2, c[1] - f[1] * (b["y1"] - b["y0"]) / 2
+                c = [c[0] - f[0] * (b["x1"] - b["x0"]) / 2, c[1] - f[1] * (b["y1"] - b["y0"]) / 2]
+                c = [c[k] + f[k] * at.get("off_wall", 0) for k in (0, 1)]
             yield out(p, _matrix(c[0] + at.get("dx", 0), c[1] + at.get("dy", 0), b["z1"] if at.get("top") else 0, yaw), top=b["z1"])
         elif "on" in at:
             base = done[at["on"]]

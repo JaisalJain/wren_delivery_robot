@@ -132,12 +132,37 @@ def _set(node, **kw):
     return node
 
 
+def picture_node(sock, what=()):
+    """The picture that feeds a shader's input, however many nodes lie between. what: words in its file name to prefer."""
+    todo, found = [l.from_node for l in sock.links], []
+    while todo:
+        n = todo.pop(0)
+        if n.type == "TEX_IMAGE" and n.image and n not in found:
+            found.append(n)
+        elif n.type != "TEX_IMAGE":
+            todo += [l.from_node for s in n.inputs for l in s.links]
+    fits = [n for n in found if any(w in n.image.filepath.lower() for w in what)]
+    return (fits or found or [None])[0]
+
+
 def bare(mat, on):
-    """Switches a walked material to its plain colour, and back."""
-    if "bare" not in mat:
+    """Switches a material to the plain picture that Gazebo will show, and back."""
+    if mat.node_tree is None:
         return
     t = mat.node_tree
-    base = next(n for n in t.nodes if n.type == "BSDF_PRINCIPLED").inputs["Base Color"]
+    p = next((n for n in t.nodes if n.type == "BSDF_PRINCIPLED"), None)
+    if p is None:
+        return
+    base = p.inputs["Base Color"]
+    if "bare" not in mat:                       # mohair and others that shade their picture with more nodes
+        n = picture_node(base, ("albedo",))
+        if on and n and base.links[0].from_node != n:
+            mat["dressed"] = f"{base.links[0].from_node.name}|{base.links[0].from_socket.identifier}"
+            t.links.new(n.outputs["Color"], base)
+        elif not on and "dressed" in mat:
+            name, ident = mat["dressed"].split("|")
+            t.links.new(next(o for o in t.nodes[name].outputs if o.identifier == ident), base)
+        return
     name, ident = mat["bare"].split("|")
     src = next(o for o in t.nodes[name].outputs if o.identifier == ident) if on else t.nodes["lay"].outputs[0]
     t.links.new(src, base)

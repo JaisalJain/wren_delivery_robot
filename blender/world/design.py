@@ -84,3 +84,6 @@ WINDOWS = {
     "room_107_window": dict(along=26.925, width=1.95, sill=0.42, head=2.50, panes=(2, 2)),
 }
 WIN_FRAME, WIN_BAR, WIN_GLASS_D = 0.055, 0.028, -0.012
+
+# ---- pictures of the surroundings, for reflections: turn of a square 90 degree camera for each side of the cube, in degrees
+SIDES = {"east": (90, 0, -90), "west": (90, 0, 90), "north": (90, 0, 0), "south": (90, 0, 180), "up": (180, 0, 0), "down": (0, 0, 0)}

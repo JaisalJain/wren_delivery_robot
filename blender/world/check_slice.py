@@ -53,27 +53,27 @@ def behind(z, boxes, allow):
     dg = bpy.context.evaluated_depsgraph_get()
     inside = lambda x, y: any(b["x0"] <= x <= b["x1"] and b["y0"] <= y <= b["y1"] for b in boxes)
     for b in boxes:
-        gaps = []
         for side, (nx, ny) in {"west": (-1, 0), "east": (1, 0), "south": (0, -1), "north": (0, 1)}.items():
-            along = (b["y0"], b["y1"]) if nx else (b["x0"], b["x1"])
+            gaps, along = [], (b["y0"], b["y1"]) if nx else (b["x0"], b["x1"])
             for t in np.arange(along[0] + .02, along[1] - .02, .02):
                 x, y = (b["x1"] if nx > 0 else b["x0"], t) if nx else (t, b["y1"] if ny > 0 else b["y0"])
                 if any(inside(x + nx * k, y + ny * k) for k in (.02, .1, .2, .3)) or not in_rooms(x + nx * .45, y + ny * .45):
                     continue
                 hit, at, *_ = scene.ray_cast(dg, (x + nx * .3, y + ny * .3, z), (-nx, -ny, 0), distance=1.5)
                 gaps.append(((x - at[0]) * nx + (y - at[1]) * ny) if hit else 9.0)
-        if gaps:
-            g = np.array(gaps)
-            rows.append((b["name"], len(g), float(np.median(g)), float(g.max()), float(g.min()), float((np.abs(g) > allow).mean())))
+            if gaps:
+                g = np.array(gaps)
+                rows.append((f"{b['name']} {side}", len(g), float(np.median(g)), float(g.max()), float(g.min()), float((np.abs(g) > allow).mean())))
     for o in hide:
         o.hide_viewport = False
     return rows
 
 
 def in_rooms(x, y):
-    """Where Wren can see: lobby, corridor, wing and the window seat."""
+    """Where Wren can see: lobby, corridor, wing, the window seat, and the rooms whose doors stand open."""
     c = CFG["building"]
-    return any(r["x"][0] <= x <= r["x"][1] and r["y"][0] <= y <= r["y"][1] for r in (c["lobby"], c["corridor"], c["wing"], c["alcove"]))
+    seen = [c["lobby"], c["corridor"], c["wing"], c["alcove"]] + [r["interior"] for r in CFG["rooms"] if r["open"]]
+    return any(r["x"][0] <= x <= r["x"][1] and r["y"][0] <= y <= r["y"][1] for r in seen)
 
 
 def main():
@@ -100,11 +100,12 @@ def main():
     print(f"slice at {z:.2f} m: {len(found)} objects cross it")
     for name, parts in sorted(found.items()):
         p = np.concatenate(parts)
-        b = solids.get(home.get(name))
-        out = outside(p, [b] if b else walls + list(solids.values())).max()
+        own = [s for s in solids.values() if (outside(p, [s]) == 0).any()] if name in home else []      # a bed fills three boxes
+        met |= {s["name"] for s in solids.values() if (outside(p, [s]) < 1e-6).any()}
+        b = own[0] if len(own) == 1 else None
+        out = outside(p, own or walls + list(solids.values())).max()
         line, worst = f"  {name:22s} out {out * 1000:5.0f} mm", out
         if b:
-            met.add(b["name"])
             lo, hi = p.min(0), p.max(0)
             for side, gap, at in (("west", lo[0] - b["x0"], (b["x0"] - .03, (b["y0"] + b["y1"]) / 2)), ("east", b["x1"] - hi[0], (b["x1"] + .03, (b["y0"] + b["y1"]) / 2)),
                                   ("south", lo[1] - b["y0"], ((b["x0"] + b["x1"]) / 2, b["y0"] - .03)), ("north", b["y1"] - hi[1], ((b["x0"] + b["x1"]) / 2, b["y1"] + .03))):
