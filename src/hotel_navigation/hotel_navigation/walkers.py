@@ -14,6 +14,7 @@ LEAD = 0.2                  # m that the robot drives on until it has the new pa
 STEEPEST = 0.62             # of the S in its middle. Any steeper, and pure pursuit stops and turns on the spot first
 SLOW_AHEAD = 1.45           # m before the nose, where the collision monitor allows half the speed
 NOSE = 0.42                 # m of free way that the collision monitor wants to see before the robot's nose
+PAST = 1.1                  # m beyond the robot: somebody the robot stood still for is a step away
 STOP_FOR = 3.5              # s before the two meet, when there is no place to go
 SNAP = math.radians(14)     # people walk along corridors; a small slant is measuring error
 
@@ -196,6 +197,36 @@ def time_left(walker, robot, cruise=0.6):
     return math.inf if closing < 0.1 else max(ahead, 0.0) / closing
 
 
+class Waiting:
+    """Remembers whom the robot stands still for, until they are a step past it.
+
+    Somebody who stands right against the robot is out of the LiDAR's sight: it sees nothing nearer than 0.15 m. The way would
+    look free just then. So they are followed in thought, at the pace they had.
+    """
+
+    def __init__(self):
+        self.who, self.since = None, 0.0
+
+    def update(self, t, blocking, walking, standing, robot):
+        """blocking: walkers in sight that the robot waits for now. walking, standing: everybody in sight, x and y first.
+        Returns the place of somebody out of sight who is still to be waited for, or None."""
+        if blocking:
+            self.who, self.since = min(blocking, key=lambda k: math.dist(k[:2], robot[:2])), t
+            return None
+        if self.who is None:
+            return None
+        x, y, way, speed = self.who
+        gone = speed * (t - self.since)
+        place = (x + gone * math.cos(way), y + gone * math.sin(way))
+        in_sight = any(math.dist(k[:2], place) < 0.8 for k in walking) or any(math.dist(k[:2], (x, y)) < 0.8 for k in standing)
+        past = (place[0] - robot[0]) * math.cos(way) + (place[1] - robot[1]) * math.sin(way) > PAST
+        gone_elsewhere = t - self.since > 0.6 and math.dist(place, robot[:2]) > 1.2       # there the LiDAR would see them
+        if in_sight or past or gone_elsewhere or t - self.since > 6.0:
+            self.who = None
+            return None
+        return place
+
+
 def closed_floor(walker, robot, side, cruise=0.6):
     """What a walker makes impossible to drive over, as strips (x0, y0, x1, y1, True) and round places (x, y, False).
 
@@ -212,7 +243,7 @@ def closed_floor(walker, robot, side, cruise=0.6):
     out_of_the_way = beside > side - 0.04
     along = math.cos(robot[2] - way)                            # 1: the robot goes their way, -1: towards them
     place = lambda a, b: [(x + a * c, y + a * s, x + b * c, y + b * s, True)] if b - a > 0.1 else []
-    if ahead < (-0.5 if out_of_the_way else -1.1):
+    if ahead < (-0.5 if out_of_the_way else -PAST):
         return []                                               # they have passed, and are a step away
     if not out_of_the_way and abs(along) > 0.3:
         # Nowhere to go yet. Something may still come into reach; if not, stand still in good time and let them pass

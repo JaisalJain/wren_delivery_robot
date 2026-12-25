@@ -24,7 +24,7 @@ import rclpy
 from geometry_msgs.msg import PoseStamped
 from hotel_layout import config, layout
 from hotel_navigation.matching import Matcher
-from hotel_navigation.walkers import Aside, Walkers, closed_floor, time_left
+from hotel_navigation.walkers import Aside, Waiting, Walkers, closed_floor, time_left
 from nav2_msgs.msg import CostmapFilterInfo
 from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.executors import ExternalShutdownException
@@ -61,9 +61,10 @@ class PeopleAhead(Node):
         self.around = DISTANCE + robot["width"] / 2 - robot["turning_radius"] + 0.01
         self.tf = Buffer(node=self)
         self.listener = TransformListener(self.tf, self)
+        self.gliding = False
         self.matcher, self.walkers, self.shown, self.count, self.pictures = None, Walkers(), False, 0, 0
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
-        self.robot, self.aside, self.given = robot, None, None
+        self.robot, self.aside, self.given, self.waiting_for = robot, None, None, Waiting()
         self.wall = self.create_publisher(Path, "/step_aside", 1)
         self.mask = self.create_publisher(OccupancyGrid, "/people_mask", latched)
         self.info = self.create_publisher(CostmapFilterInfo, "/people_info", latched)
@@ -127,6 +128,8 @@ class PeopleAhead(Node):
                     continue
                 way = self.aside.way(w, robot)
                 if way is not None:
+                    end = way[-1]
+                    self.gliding = abs(-(end[0] - w[0]) * s + (end[1] - w[1]) * c) > self.side - 0.05
                     self.given = (w, self.as_path(way), now)
                     self.get_logger().info(f"somebody comes: letting them by at ({way[-1][0]:.1f}, {way[-1][1]:.1f})")
                     break
@@ -174,14 +177,21 @@ class PeopleAhead(Node):
         yaw = b + a                                     # the LiDAR looks the way the robot does
         walking = self.walkers.walking()
         waited_for = self.step_aside(now, walking, (x, y, yaw)) if self.aside else None
-        closed = []
+        closed, blocking = [], []
         for who in walking:
             if waited_for and math.dist(who[:2], waited_for[:2]) < 0.1:
                 off = abs(-(x - who[0]) * math.sin(who[2]) + (y - who[1]) * math.cos(who[2]))
-                if off < self.side - 0.05 and math.dist(who[:2], (x, y)) < 1.0 + 0.6 * who[3]:
-                    closed.append((*who[:2], False))            # they are here and it is narrow: stand still until they have passed
+                # They are here and there is less than a person's distance beside them: stand still until they have passed.
+                # A robot that is about to be clear of them finishes that first; to stop half way would leave it nearer.
+                near = 1.0 if self.gliding else 1.0 + 0.6 * who[3]
+                floor = [(*who[:2], False)] if off < self.side - 0.05 and math.dist(who[:2], (x, y)) < near else []
             else:
-                closed += closed_floor(who, (x, y, yaw), self.side)
+                floor = closed_floor(who, (x, y, yaw), self.side)
+            closed += floor
+            blocking += [who for k in floor if not k[-1]]
+        hidden = self.waiting_for.update(now, blocking, walking, [k.here for k in self.walkers.tracks if k.standing], (x, y))
+        if hidden:
+            closed.append((*hidden, False))
         lanes = [k[:4] for k in closed if k[-1]]
         stopped = [p for p in self.walkers.just_stopped(now) if math.dist(p, (x, y)) < NEAR and math.cos(math.atan2(p[1] - y, p[0] - x) - yaw) > 0.6] + [k[:2] for k in closed if not k[-1]]
         things = self.walkers.others()
