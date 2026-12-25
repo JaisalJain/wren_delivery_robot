@@ -13,6 +13,9 @@ Whatever is as large as a person and not on the map gets a person's distance: a 
 Walkers are no obstacles to plan round: one who crosses the goal 7 m away would stop the robot. So the global costmap gets the
 scan without them, as /scan_still. The local costmap and the collision monitor see everything.
 
+Somebody who stands on the goal itself, as a guest does who waits at the door, leaves no path to it. Then a place a few steps before
+them is given out on /wait_before_goal, and the behaviour tree drives there and waits. The tree tells the goal on /drive_goal.
+
 It also passes on the depth camera's points without those on people, as /camera/low_points. The camera is there for things below
 the LiDAR. What it marks stays until it looks there again, so a guest who walks past would leave a trail of ghosts behind.
 """
@@ -24,7 +27,7 @@ import rclpy
 from geometry_msgs.msg import PoseStamped
 from hotel_layout import config, layout
 from hotel_navigation.matching import Matcher
-from hotel_navigation.walkers import Aside, Waiting, Walkers, closed_floor, time_left
+from hotel_navigation.walkers import COUPLE, Aside, BeforeGoal, Waiting, Walkers, closed_floor, clusters, time_left
 from nav2_msgs.msg import CostmapFilterInfo
 from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.executors import ExternalShutdownException
@@ -66,6 +69,8 @@ class PeopleAhead(Node):
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.robot, self.aside, self.given, self.waiting_for = robot, None, None, Waiting()
         self.wall = self.create_publisher(Path, "/step_aside", 1)
+        self.goal, self.before, self.was_at, self.told = None, None, None, None
+        self.place = self.create_publisher(Path, "/wait_before_goal", 1)
         self.mask = self.create_publisher(OccupancyGrid, "/people_mask", latched)
         self.info = self.create_publisher(CostmapFilterInfo, "/people_info", latched)
         x, y = np.array(layout()["outline"]).T
@@ -78,6 +83,7 @@ class PeopleAhead(Node):
         about.header.frame_id = "map"
         self.info.publish(about)
         self.create_subscription(OccupancyGrid, "/map", self.on_map, latched)
+        self.create_subscription(PoseStamped, "/drive_goal", self.on_goal, latched)
         self.still = self.create_publisher(LaserScan, "/scan_still", qos_profile_sensor_data)
         self.low = self.create_publisher(PointCloud2, "/camera/low_points", qos_profile_sensor_data)
         # Nothing here may wait for a transform: the callback that brings it runs in the same thread. So the latest scan and the
@@ -108,6 +114,28 @@ class PeopleAhead(Node):
                 k["y1"] += DOOR_DEPTH
             doors.append(k)
         self.aside = Aside(self.matcher.from_wall, self.robot, doors, self.side, BODY)
+        self.before = BeforeGoal(self.matcher.from_wall, self.robot, doors, self.around + self.robot["turning_radius"] + 0.08)
+
+    def on_goal(self, m):
+        self.goal = (m.pose.position.x, m.pose.position.y)
+
+    def wait_before_goal(self, now, points, robot):
+        """Gives out the goal, and the place before it to wait at while somebody stands there."""
+        seconds, step = (now - self.was_at[0], math.dist(robot[:2], self.was_at[1])) if self.was_at else (0.0, 0.0)
+        self.was_at = now, robot[:2]
+        if self.goal is None:
+            return
+        groups = clusters(points, largest=COUPLE)
+        things = self.walkers.others(np.concatenate(groups)) if groups else np.zeros((0, 2))
+        place = self.before.update(now, self.goal, things, robot, min(step / seconds, self.robot["max_speed"]) if seconds > 0 else 0.0)
+        chosen = self.before.place
+        if place is not None:
+            self.place.publish(self.as_path([(*self.goal, 0.0), place]))
+        elif self.told and not chosen:
+            self.place.publish(Path())                          # the tree need not wait until the last one is too old
+        if chosen != self.told:
+            self.told = chosen
+            self.get_logger().info(f"somebody stands on the goal: waiting for them at ({chosen[0]:.2f}, {chosen[1]:.2f})" if chosen else "nobody stands on the goal any more")
 
     def step_aside(self, now, walkers, robot):
         """Gives out a place beside the line of somebody who comes the robot's way. Returns who that is."""
@@ -166,15 +194,18 @@ class PeopleAhead(Node):
         way = a + b + m.angle_min + np.flatnonzero(ok) * m.angle_increment
         points = np.stack([x + r[ok] * np.cos(way), y + r[ok] * np.sin(way)], axis=1)
         now = stamp.nanoseconds * 1e-9
-        self.walkers.see(now, points[self.matcher.on_open_floor(points)], (x, y))
+        on_floor = points[self.matcher.on_open_floor(points)]
+        self.walkers.see(now, on_floor, (x, y))
         people = np.array([w[:2] for w in self.walkers.walking()]).reshape(-1, 2)
         if len(people):
             on_them = np.hypot(points[:, None, 0] - people[None, :, 0], points[:, None, 1] - people[None, :, 1]).min(axis=1) < 0.5
             r = r.copy()
             r[np.flatnonzero(ok)[on_them]] = np.nan             # neither an obstacle nor free floor
             m.ranges = array("f", r.astype(np.float32).tobytes())
-        self.still.publish(m)
         yaw = b + a                                     # the LiDAR looks the way the robot does
+        if self.before:                                 # before the costmap hears of them, or the tree would find no path first
+            self.wait_before_goal(now, on_floor, (x, y, yaw))
+        self.still.publish(m)
         walking = self.walkers.walking()
         waited_for = self.step_aside(now, walking, (x, y, yaw)) if self.aside else None
         closed, blocking = [], []

@@ -4,9 +4,12 @@ from collections import deque
 
 import numpy as np
 
+from .matching import FAR
+
 WALKING = 0.35              # m/s. A thing that stands still seems to creep when the robot passes and sees another side of it
 WINDOW = 1.0                # s over which the speed is measured
 LARGEST = 0.9               # m: a larger thing is furniture or a barrier
+COUPLE = 1.5                # m: two people side by side. Whatever closes a corridor is larger
 MEETING = 1.4               # m before and after the place where the two meet
 LEAVE = 1.25                # m that stay open before the robot, or it would stand on forbidden floor itself
 SPARE = 0.08                # m between the turning circle and the wall; live, walls seem a few centimetres thicker
@@ -17,9 +20,10 @@ NOSE = 0.42                 # m of free way that the collision monitor wants to 
 PAST = 1.1                  # m beyond the robot: somebody the robot stood still for is a step away
 STOP_FOR = 3.5              # s before the two meet, when there is no place to go
 SNAP = math.radians(14)     # people walk along corridors; a small slant is measuring error
+KEEP_OFF = 1.2, 1.55, 2.0   # m of free floor between somebody who stands on the goal and the robot that waits for it: least, best, most
 
 
-def clusters(points, gap=0.25):
+def clusters(points, gap=0.25, largest=LARGEST):
     """Groups of points in scan order with less than a gap between neighbours."""
     if not len(points):
         return []
@@ -27,7 +31,7 @@ def clusters(points, gap=0.25):
     groups = np.split(points, cuts)
     if len(groups) > 1 and math.dist(points[0], points[-1]) < gap:      # the scan starts and ends in the same direction
         groups[0] = np.concatenate([groups.pop(), groups[0]])
-    return [g for g in groups if len(g) >= 3 and np.hypot(*np.ptp(g, axis=0)) < LARGEST]
+    return [g for g in groups if len(g) >= 3 and np.hypot(*np.ptp(g, axis=0)) < largest]
 
 
 class Track:
@@ -85,13 +89,13 @@ class Walkers:
                 free.remove(near)
         self.tracks += [Track(t, *seen[i]) for i in free]
 
-    def others(self):
+    def others(self, points=None):
         """The points of everything that does not walk."""
-        here = [k.here for k in self.tracks if k.walking]
-        if not here or not len(self.things):
-            return self.things
-        off = self.things[:, None] - np.array(here)[None]
-        return self.things[np.hypot(off[..., 0], off[..., 1]).min(axis=1) > 0.6]
+        points, here = self.things if points is None else points, [k.here for k in self.tracks if k.walking]
+        if not here or not len(points):
+            return points
+        off = points[:, None] - np.array(here)[None]
+        return points[np.hypot(off[..., 0], off[..., 1]).min(axis=1) > 0.6]
 
     def walking(self):
         """x, y, direction and speed of everybody who is walking."""
@@ -225,6 +229,92 @@ class Waiting:
             self.who = None
             return None
         return place
+
+
+class BeforeGoal:
+    """Chooses where to wait while somebody stands on the goal. In front of a room that is mostly the guest who ordered.
+
+    There is no path to such a goal, and the robot would stop wherever it was when it first saw them. So it drives on to a place
+    a few steps before them, in line with the goal and clear of doors, and stands still there.
+
+    from_wall, robot, doors: as for Aside. near: m from the goal within which something keeps the planner from it.
+    """
+
+    def __init__(self, from_wall, robot, doors, near):
+        self.from_wall, self.doors, self.near = from_wall, doors, near
+        self.long, self.wide, self.room = robot["length"] / 2, robot["width"] / 2, robot["turning_radius"] + SPARE
+        self.goal, self.place, self.seen_at, self.arrived = None, None, None, False
+
+    def update(self, t, goal, things, robot, speed):
+        """goal: x, y. things: the points of all that stands around. robot: x, y, yaw.
+        Returns x, y, yaw of the place to be, which is where the robot stands once it is there. None when the goal is free, or
+        when the robot is too close already to choose a place before it."""
+        if self.goal is None or math.dist(goal, self.goal) > 0.01:
+            self.goal, self.place, self.seen_at, self.arrived = goal, None, None, False
+        gap = np.hypot(things[:, 0] - goal[0], things[:, 1] - goal[1])
+        limit = self.near + (0 if self.seen_at is None else 0.10)       # they shift their weight, and that is not leaving
+        if (gap < limit).any():
+            self.seen_at = t
+        elif self.seen_at is None or t - self.seen_at > 0.5:
+            self.place, self.seen_at, self.arrived = None, None, False
+            return None
+        if math.dist(robot[:2], goal) < 0.3:                            # it is all but there
+            return None
+        if self.arrived and math.dist(robot[:2], self.place[:2]) < 0.5:
+            return robot
+        self.arrived = False
+        them = things[gap < limit + 0.6]
+        if len(them) and (self.place is None or not KEEP_OFF[0] < self._free(np.array([self.place[:2]]), self.place[2], them)[0] < KEEP_OFF[2]):
+            self.place = self._choose(goal, them, things, robot, speed)
+        if self.place is None:
+            return None
+        self.arrived = math.dist(robot[:2], self.place[:2]) < 0.18
+        return robot if self.arrived else self.place
+
+    def _free(self, places, yaw, points):
+        """From the robot's body at each of the places to the nearest of the points."""
+        c, s = math.cos(yaw), math.sin(yaw)
+        off = points[None] - places[:, None]
+        along, beside = np.abs(off[..., 0] * c + off[..., 1] * s), np.abs(-off[..., 0] * s + off[..., 1] * c)
+        return np.hypot(np.maximum(along - self.long, 0), np.maximum(beside - self.wide, 0)).min(axis=1)
+
+    def _doors(self, places, lengthways):
+        """For each place: whether the body is on floor that a door needs, and how many doors are right beside it."""
+        long, wide = (self.long, self.wide) if lengthways else (self.wide, self.long)
+        on, beside = np.zeros(len(places), bool), np.zeros(len(places))
+        for k in self.doors:
+            dx = np.maximum(k["x0"] - places[:, 0], places[:, 0] - k["x1"]) - long
+            dy = np.maximum(k["y0"] - places[:, 1], places[:, 1] - k["y1"]) - wide
+            along, off = (dx, dy) if lengthways else (dy, dx)
+            on |= (along < 0.05) & (off < 0.03)
+            beside += (along < 0.02) & (off < 0.8)
+        return on, beside
+
+    def _choose(self, goal, them, things, robot, speed):
+        best, chosen = math.inf, None
+        d, e = (v.ravel() for v in np.meshgrid(np.arange(1.2, 3.2, 0.05), np.arange(-0.5, 0.51, 0.025)))
+        for quarter in range(4):                                # the corridors run along the axes
+            yaw = math.remainder(quarter * math.pi / 2, math.tau)
+            c, s = round(math.cos(yaw)), round(math.sin(yaw))
+            places = np.stack([goal[0] - d * c - e * s, goal[1] - d * s + e * c], axis=1)
+            ahead = (places[:, 0] - robot[0]) * c + (places[:, 1] - robot[1]) * s
+            wall, (on, beside) = self.from_wall(places), self._doors(places, c != 0)
+            fits = (ahead > speed ** 2 / 0.8 + 0.2) & (wall > self.room) & ~on
+            at = np.flatnonzero(fits)
+            steps = np.linspace(0, 1, 40)[None, :, None]        # nothing but floor from there to the goal: not from inside a room
+            line = places[at][:, None] * (1 - steps) + np.asarray(goal) * steps
+            fits[at] = (self.from_wall(line.reshape(-1, 2)).reshape(len(at), 40) > 0.02).all(axis=1)
+            places, wall, beside, sideways = places[fits], wall[fits], beside[fits], np.abs(e[fits])
+            if not len(places):
+                continue
+            free = self._free(places, yaw, them)
+            way = np.hypot(places[:, 0] - robot[0], places[:, 1] - robot[1])
+            cost = np.abs(free - KEEP_OFF[1]) + 0.4 * beside + 2.0 * np.maximum(FAR - wall, 0) + 0.3 * sideways + 0.02 * way
+            cost[(free < KEEP_OFF[0] + 0.1) | (free > KEEP_OFF[2] - 0.2) | (self._free(places, yaw, things) < 0.35)] = math.inf
+            k = int(cost.argmin())
+            if cost[k] < best:
+                best, chosen = cost[k], (float(places[k, 0]), float(places[k, 1]), yaw)
+        return chosen
 
 
 def closed_floor(walker, robot, side, cruise=0.6):

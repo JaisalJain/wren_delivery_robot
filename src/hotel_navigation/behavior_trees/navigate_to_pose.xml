@@ -1,6 +1,7 @@
 <!-- Drives to one pose. The path is kept while it is free, so the robot does not waver between two that are equally good, but
      never longer than 4 s, or it would drive round things that have gone. When it is blocked a new one is planned at once.
      When somebody walks the robot's way, the target is a place beside their line for a while, and then the goal again.
+     When somebody stands on the goal, the target is a place a few steps before them, and there it is as if there were no path.
      When there is no path, the robot stands still, looks again, and gives up after a while, so that the delivery service can
      decide. It never backs away or spins on its own. -->
 <root BTCPP_format="4" main_tree_to_execute="DriveToPose">
@@ -36,8 +37,8 @@
         <GoalUpdated/>
         <Sequence>
           <Wait wait_duration="0.7"/>
-          <ClearEntireCostmap service_name="local_costmap/clear_entirely_local_costmap"/>
-          <ClearEntireCostmap service_name="global_costmap/clear_entirely_global_costmap"/>
+          <ClearEntireCostmap service_name="local_costmap/clear_entirely_local_costmap" server_timeout="1000"/>
+          <ClearEntireCostmap service_name="global_costmap/clear_entirely_global_costmap" server_timeout="1000"/>
           <Wait wait_duration="0.5"/>
         </Sequence>
       </ReactiveFallback>

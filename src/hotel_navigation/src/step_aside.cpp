@@ -1,11 +1,14 @@
 // Small behaviour tree nodes that let the robot step aside for people and then carry on to where it was going.
 //
-//   WhereTo       puts the end of the path that people_ahead gives out on /step_aside into {target}, and {goal} when there is none
+//   WhereTo       puts the end of the path that people_ahead gives out on /step_aside into {target}, and {goal} when there is none.
+//                 While somebody stands on the goal, {target} is the place before it that comes on /wait_before_goal. It fails when
+//                 the robot is there, so waiting for them counts like any other way that is blocked. Tells the goal on /drive_goal.
 //   PathAside     takes that path as it is. Fails when there is none.
 //   PathLeadsTo   succeeds when the present path ends at {target}
 //   UntilArrived  goes round a drive. A drive that ends somewhere else than at {goal} has only led aside: it waits there until
 //                 there is a path that leads on, and drives again. So standing aside can never be reported as an arrival.
 #include <cmath>
+#include <map>
 #include <memory>
 #include <string>
 
@@ -30,29 +33,29 @@ double apart(const PoseStamped & a, const PoseStamped & b)
   return std::hypot(a.pose.position.x - b.pose.position.x, a.pose.position.y - b.pose.position.y);
 }
 
-// The latest request, if it is fresh. One subscription for the whole tree.
+// The latest request on a topic, if it is fresh. One subscription for the whole tree.
 class Request
 {
 public:
-  static std::shared_ptr<Request> of(const BT::NodeConfig & config)
+  static std::shared_ptr<Request> of(const BT::NodeConfig & config, const std::string & topic = "/step_aside")
   {
-    static std::weak_ptr<Request> only;
-    auto request = only.lock();
+    static std::map<std::string, std::weak_ptr<Request>> all;
+    auto request = all[topic].lock();
     if (!request) {
-      request = std::make_shared<Request>(config.blackboard->get<rclcpp::Node::SharedPtr>("node"));
-      only = request;
+      request = std::make_shared<Request>(config.blackboard->get<rclcpp::Node::SharedPtr>("node"), topic);
+      all[topic] = request;
     }
     return request;
   }
 
-  explicit Request(rclcpp::Node::SharedPtr node)
+  Request(rclcpp::Node::SharedPtr node, const std::string & topic)
   : node_(node), group_(node->create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive, false))
   {
     executor_.add_callback_group(group_, node->get_node_base_interface());
     rclcpp::SubscriptionOptions options;
     options.callback_group = group_;
     listener_ = node->create_subscription<Path>(
-      "/step_aside", 1, [this](const Path & m) {last_ = m; at_ = node_->now();}, options);
+      topic, 1, [this](const Path & m) {last_ = m; at_ = node_->now();}, options);
   }
 
   bool get(Path & path)
@@ -78,31 +81,48 @@ class WhereTo : public BT::SyncActionNode
 {
 public:
   WhereTo(const std::string & name, const BT::NodeConfig & config)
-  : BT::SyncActionNode(name, config), request_(Request::of(config)) {}
+  : BT::SyncActionNode(name, config), aside_(Request::of(config)), before_goal_(Request::of(config, "/wait_before_goal")),
+    tf_(config.blackboard->get<std::shared_ptr<tf2_ros::Buffer>>("tf_buffer")),
+    tell_(config.blackboard->get<rclcpp::Node::SharedPtr>("node")->create_publisher<PoseStamped>(
+        "/drive_goal", rclcpp::QoS(1).transient_local())) {}
 
   static BT::PortsList providedPorts()
   {
     return {BT::InputPort<PoseStamped>("goal"), BT::OutputPort<PoseStamped>("target"),
-      BT::OutputPort<std::string>("goal_checker", "exact at the goal, easy-going beside a walker")};
+      BT::OutputPort<std::string>("goal_checker", "exact at the goal, easy-going anywhere else"),
+      BT::InputPort<std::string>("robot_base_frame", "base_footprint", "the robot's frame")};
   }
 
   BT::NodeStatus tick() override
   {
-    Path aside;
-    PoseStamped place;
-    const bool stepping_aside = request_->get(aside);
-    if (stepping_aside) {
-      place = aside.poses.back();
-    } else if (!getInput("goal", place)) {
+    PoseStamped goal, here;
+    if (!getInput("goal", goal)) {
       return BT::NodeStatus::FAILURE;
     }
-    setOutput("target", place);
-    setOutput("goal_checker", std::string(stepping_aside ? "aside_checker" : "goal_checker"));
+    tell_->publish(goal);
+    PoseStamped target = goal;
+    std::string checker = "goal_checker", frame = "base_footprint";
+    getInput("robot_base_frame", frame);
+    Path way;
+    if (aside_->get(way)) {
+      target = way.poses.back();
+      checker = "aside_checker";
+    } else if (before_goal_->get(way) && apart(way.poses.front(), goal) < 0.02) {       // not one for an earlier goal
+      target = way.poses.back();
+      checker = "aside_checker";
+      if (!nav2_util::getCurrentPose(here, *tf_, goal.header.frame_id, frame, 0.2) || apart(here, target) < 0.15) {
+        return BT::NodeStatus::FAILURE;
+      }
+    }
+    setOutput("target", target);
+    setOutput("goal_checker", checker);
     return BT::NodeStatus::SUCCESS;
   }
 
 private:
-  std::shared_ptr<Request> request_;
+  std::shared_ptr<Request> aside_, before_goal_;
+  std::shared_ptr<tf2_ros::Buffer> tf_;
+  rclcpp::Publisher<PoseStamped>::SharedPtr tell_;
 };
 
 class PathAside : public BT::SyncActionNode
