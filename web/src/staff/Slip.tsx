@@ -62,7 +62,8 @@ export function Slip({ menu, robot, loading, waiting, back, lost, problem, onOrd
       <>
         <h1><span>Take by hand to room</span> <strong>{byHand.room}</strong></h1>
         <Items items={byHand.items} />
-        <p class="slip-text">{wren} could not reach the door{robot.order_id === byHand.id && coming ? ' and is bringing the items back' : ''}. The guest knows that somebody is coming.</p>
+        <p class="slip-text">{robot.order_id === byHand.id && coming
+          ? `${wren} could not reach the door and is bringing the items back.` : `${wren} could not reach the door. Take these out of ${wren}.`} The guest knows that somebody is coming.</p>
         <Foot problem={problem} lost={lost}><MainButton id="job-done" busy={busy} ready={!lost} onClick={() => run(() => onOrder(byHand, 'clear'))}>Done, clear it</MainButton></Foot>
       </>
     );

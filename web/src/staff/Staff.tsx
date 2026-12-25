@@ -6,7 +6,7 @@ import { useLive } from '../live.ts';
 import { project } from '../plan/geometry.ts';
 import { Plan } from '../plan/Plan.tsx';
 import { AskFirst, TextButton } from '../ui.tsx';
-import { briefly, tellStaff, waited } from '../words.ts';
+import { briefly, capital, tellStaff, waited } from '../words.ts';
 import { Passcode } from './Passcode.tsx';
 import { Slip } from './Slip.tsx';
 import { tagged } from './tagged.ts';
@@ -132,7 +132,7 @@ function Queue({ waiting, back, lost, onOrder }: {
           {waiting.map((order) => (
             <li key={order.id} {...tagged(order)}>
               <span class="room-number">{order.room}</span>
-              <span class="what">{briefly(order.items)}</span>
+              <span class="what">{capital(briefly(order.items))}</span>
               <span class="when">{waited(order.placed_at, now)}</span>
               <AskFirst id="cancel" question="Cancel it?" yes="Yes" no="No" label={`Cancel the order for room ${order.room}`} away={lost}
                 onYes={() => onOrder(order, 'cancel')}>Cancel</AskFirst>
@@ -149,7 +149,7 @@ function Queue({ waiting, back, lost, onOrder }: {
               <span class="room-number">{order.room}</span>
               <span class="what">
                 <em class={order.status}>{order.status === 'needs_staff' ? 'Take it by hand' : 'Not collected'}</em>
-                {briefly(order.items)}
+                {capital(briefly(order.items))}
               </span>
               <span class="when">{waited(order.placed_at, now)}</span>
               <TextButton id="clear" label={`Clear the order for room ${order.room}`} away={lost} onClick={() => onOrder(order, 'clear')}>Clear</TextButton>

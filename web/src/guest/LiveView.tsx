@@ -7,7 +7,7 @@ import { useSize, useTurn } from '../hooks.ts';
 import { project } from '../plan/geometry.ts';
 import { Plan } from '../plan/Plan.tsx';
 import { MainButton, TextButton } from '../ui.tsx';
-import { listed, LOST, tellGuest, timeOfDay } from '../words.ts';
+import { capital, listed, LOST, tellGuest, timeOfDay } from '../words.ts';
 
 interface Props {
   map: HotelMap;
@@ -92,7 +92,7 @@ export function LiveView({ map, menu, room, order, state, lost, drawIn, doorRef,
           ? { left: `${view.strip.left + 28}px`, top: `${view.strip.top + 18}px` }
           : { left: 0, bottom: 0, width: `${view.corner.width - 40}px` }}>
           <div class="ordered-what">
-            <p class="ordered-items">{listed(order.items)}</p>
+            <p class="ordered-items">{capital(listed(order.items))}</p>
             <p class="ordered-at">Ordered at {timeOfDay(order.placed_at)}</p>
           </div>
           {problem && <p class="problem" role="alert" data-testid="notice">{problem}</p>}

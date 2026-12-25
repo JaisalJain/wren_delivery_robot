@@ -37,7 +37,7 @@ export const shots: Shot[] = [
   },
   {
     name: 'guest-order-refused',
-    scene: () => ({ refuse: { status: 503, error: 'robot_unavailable', message: 'Wren is resting just now. Please ring the desk and we will bring it ourselves.' } }),
+    scene: () => ({ refuse: { status: 503, error: 'robot_unavailable', message: 'Wren cannot take requests at the moment. Please try again shortly.' } }),
     act: async (page) => { await tap(page, /^Still water/); await tap(page, /^Send order/); await page.getByRole('alert').waitFor(); },
   },
   {
@@ -142,9 +142,9 @@ export const shots: Shot[] = [
   },
   {
     name: 'staff-take-by-hand', staff: true,
-    scene: () => ({ orders: [order(107, 'needs_staff', USUAL, { minutesAgo: 11 }), order(103, 'not_collected', { towel_bath: 2 }, { minutesAgo: 31 })], robot: { ...HOME, battery_percent: 64 }, eta: 21 }),
+    scene: () => ({ orders: [order(107, 'needs_staff', USUAL, { minutesAgo: 11 }), order(103, 'not_collected', { towel_bath: 2 }, { minutesAgo: 31 })], robot: { battery_percent: 64, detail: 'Wren is at its dock with the items for room 107 still on board.' } }),
   },
-  { name: 'staff-not-collected', staff: true, scene: () => ({ orders: [order(103, 'not_collected', { towel_bath: 2, water_still: 1 }, { minutesAgo: 16 })] }) },
+  { name: 'staff-not-collected', staff: true, scene: () => ({ orders: [order(103, 'not_collected', { towel_bath: 2, water_still: 1 }, { minutesAgo: 16 })], robot: { detail: 'Wren is at its dock with the items for room 103 still on board.' } }) },
   {
     name: 'staff-needs-help', staff: true,
     scene: () => ({

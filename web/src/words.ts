@@ -8,9 +8,9 @@ export const capital = (text: string) => text.charAt(0).toUpperCase() + text.sli
 export const itemCount = (items: { count: number }[]) => items.reduce((sum, item) => sum + item.count, 0);
 export const countOf = (n: number) => `${n} ${n === 1 ? 'item' : 'items'}`;
 
-/** "2 still water, 1 bath towel". A number is never left alone at the end of a line. */
+/** "still water × 2, bath towel". A number is never left alone at the start of a line. */
 export const listed = (items: { name: string; count: number }[]) =>
-  items.map((item) => `${item.count}\u00a0${item.name.charAt(0).toLowerCase()}${item.name.slice(1)}`).join(', ');
+  items.map((item) => `${item.name.charAt(0).toLowerCase()}${item.name.slice(1)}${item.count > 1 ? `\u00a0×\u00a0${item.count}` : ''}`).join(', ');
 
 /** Short enough for one row of a list: three kinds by name, more than that as a number. */
 export const briefly = (items: { name: string; count: number }[]) => (items.length > 3 ? countOf(itemCount(items)) : listed(items));
@@ -55,7 +55,11 @@ export function tellGuest(order: Order, live: GuestState | null, menu: Menu, bel
     case 'received': {
       if (order.ahead > 0) {
         const n = order.ahead;
-        return { title: `${capital(inWords(n))} ${n === 1 ? 'order is' : 'orders are'} ahead of yours.`, note: bell };
+        const out = robot === 'UNDOCKING' || robot === 'TRAVELLING' || robot === 'VERIFYING' || robot === 'WAITING_FOR_PICKUP';
+        return {
+          title: `${capital(inWords(n))} ${n === 1 ? 'order is' : 'orders are'} ahead of yours.`,
+          note: out ? `${wren} is delivering to another room first. ${bell}`.trim() : bell,
+        };
       }
       if (robot === 'NEEDS_HELP') {
         return { title: 'Your order is next.', note: `Staff are seeing to ${wren} first. Your order keeps its place.` };
@@ -113,10 +117,11 @@ export function tellStaff(robot: StaffRobot, wren: string): Telling {
   const detail = robot.state === 'WAITING_FOR_LOAD' && robot.detail.startsWith('Load ') ? '' : robot.detail;
   const [first = '', ...rest] = (detail || ownWords(robot, wren)).split(/(?<=\.)\s+/);
   const waits = robot.state === 'WAITING_FOR_PICKUP' && robot.pickup_seconds_left !== null;
+  const noTime = robot.state === 'DOCKING' || /\bis blocked\b/.test(detail);       // a driving time would read as the length of the wait
   return {
     title: first,
     note: rest.join(' '),
-    time: waits ? `Waits another ${clock(robot.pickup_seconds_left!)}` : robot.state === 'DOCKING' ? '' : timeLeft(robot.eta_s),
+    time: waits ? `Waits another ${clock(robot.pickup_seconds_left!)}` : noTime ? '' : timeLeft(robot.eta_s),
   };
 }
 
