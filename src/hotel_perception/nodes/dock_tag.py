@@ -39,6 +39,7 @@ class DockTag(Node):
         self.tag_id, self.tag_size = layout()["dock"]["tag_id"], layout()["tag_size"]
         self.fixed_frame = self.declare_parameter("fixed_frame", "odom").value
         self.min_margin = self.declare_parameter("min_margin", 12.0).value
+        self.min_border_px = self.declare_parameter("min_border_px", 4.0).value      # a tag cut off by the edge seems turned by 20 degrees
         self.max_fit_px = self.declare_parameter("max_fit_px", 2.0).value
         self.max_distance = self.declare_parameter("max_distance", 1.8).value       # lens to tag; set in perception.launch.py
         self.camera, self.fix = None, DockFix()
@@ -58,7 +59,7 @@ class DockTag(Node):
             return
         readings = [read(d, self.camera, self.tag_size) for d in msg.detections if d.id == self.tag_id]
         readings = [r for r in readings if r and r.hamming == 0 and r.margin >= self.min_margin and r.fit_px <= self.max_fit_px
-                    and r.distance <= self.max_distance]
+                    and r.border_px >= self.min_border_px and r.distance <= self.max_distance]
         if len(readings) == 1:
             self.waiting.append((msg.header, readings[0]))
             self.place()
