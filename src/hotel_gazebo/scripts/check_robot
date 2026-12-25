@@ -26,6 +26,7 @@ from pathlib import Path
 
 import numpy as np
 import rclpy
+from ament_index_python.packages import get_package_share_directory
 from geometry_msgs.msg import PoseStamped, Twist
 from hotel_description import NAME
 from hotel_gazebo.world import World
@@ -751,8 +752,10 @@ def check_display(bot, rep, args):
     latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
     state_pub, cargo_pub = bot.create_publisher(DeliveryState, "/delivery/state", latched), bot.create_publisher(Cargo, "/delivery/cargo", latched)
     sides = {"left": 1.35, "right": -1.35}
+    large = str(Path(get_package_share_directory("hotel_gazebo")) / "config" / "large_messages.xml")      # or pictures get lost
     bridge = subprocess.Popen(["ros2", "run", "ros_gz_bridge", "parameter_bridge"]
-                              + [f"/check/{n}@sensor_msgs/msg/Image[gz.msgs.Image" for n in sides], stdout=subprocess.DEVNULL)
+                              + [f"/check/{n}@sensor_msgs/msg/Image[gz.msgs.Image" for n in sides], stdout=subprocess.DEVNULL,
+                              env={**os.environ, "FASTRTPS_DEFAULT_PROFILES_FILE": large, "FASTDDS_DEFAULT_PROFILES_FILE": large})
     for name, left in sides.items():
         World().add(name, f'<sdf version="1.9">{onlooker(name, STOP, -0.35, left, 0.75, 0.30, 0.5, 15)}</sdf>')
         bot.listen(f"/check/{name}", Image, qos_profile_sensor_data)
@@ -808,9 +811,10 @@ def check_display(bot, rep, args):
     middle = (bright.max() + bright.min()) / 2
     rises = [t[i] + (middle - bright[i]) / (bright[i + 1] - bright[i]) * (t[i + 1] - t[i]) for i in range(len(t) - 1) if bright[i] < middle <= bright[i + 1]]
     period = float(np.mean(np.diff(rises))) if len(rises) > 1 else 0.0
-    step = float(np.abs(np.diff(bright)).max())
-    rep.line("slow, smooth pulse while travelling", 2.5 < period < 4 and bright.min() < 0.75 * bright.max() and step < 0.25 * np.ptp(bright),
-             f"every {period:.2f} s, brightness {bright.min():.0f} to {bright.max():.0f}, largest step {step:.1f}")
+    # In shares of the whole swing per second; a pure wave of 3.2 s reaches 1. Pictures can be lost, so time counts, not their number.
+    fastest, gap = float((np.abs(np.diff(bright)) / np.diff(t)).max() / np.ptp(bright)), float(np.diff(t).max())
+    rep.line("slow, smooth pulse while travelling", 2.5 < period < 4 and bright.min() < 0.75 * bright.max() and fastest < 2.5 and gap < 0.8,
+             f"every {period:.2f} s, brightness {bright.min():.0f} to {bright.max():.0f}, fastest change {fastest:.1f} swings/s, longest gap between pictures {gap:.2f} s")
     sheet += [picture(views[int(i)]).astype(int) for i in (bright.argmin(), bright.argmax())]
     tell(DeliveryState.DOCKED)
 

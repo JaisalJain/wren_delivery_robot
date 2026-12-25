@@ -15,10 +15,10 @@ from rclpy.node import Node
 from rclpy.qos import DurabilityPolicy, QoSProfile
 
 # Red, green, blue, then seconds for one pulse (0: steady) and the lowest brightness in it
-RESTING = "0.42 0.34 0.24 0 1"
-TRAVELLING = "0.46 0.37 0.26 3.2 0.25"
-ARRIVED = "0.03 0.42 0.12 0 1"
-NEEDS_HELP = "0.62 0.22 0.0 0 1"
+RESTING = "1.0 0.78 0.48 0 1"
+TRAVELLING = "1.0 0.78 0.48 3.2 0.25"
+ARRIVED = "0.03 0.70 0.18 0 1"
+NEEDS_HELP = "1.0 0.33 0.0 0 1"
 BAND = {DeliveryState.UNDOCKING: TRAVELLING, DeliveryState.TRAVELLING: TRAVELLING, DeliveryState.VERIFYING: TRAVELLING,
         DeliveryState.RETURNING: TRAVELLING, DeliveryState.DOCKING: TRAVELLING, DeliveryState.WAITING_FOR_PICKUP: ARRIVED,
         DeliveryState.NEEDS_HELP: NEEDS_HELP}

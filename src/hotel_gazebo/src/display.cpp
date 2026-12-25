@@ -132,11 +132,10 @@ private:
     command.set_id(band_visual_);
     command.set_name(band_name_);
     command.set_parent_name("");
-    for (auto * part : {command.mutable_material()->mutable_ambient(), command.mutable_material()->mutable_diffuse(),
-        command.mutable_material()->mutable_emissive()})
-    {
-      gz::msgs::Set(part, colour);
-    }
+    // Light only, so that no lamp or ambient of the world is added to it
+    gz::msgs::Set(command.mutable_material()->mutable_ambient(), gz::math::Color::Black);
+    gz::msgs::Set(command.mutable_material()->mutable_diffuse(), gz::math::Color::Black);
+    gz::msgs::Set(command.mutable_material()->mutable_emissive(), colour);
     ecm.SetComponentData<gz::sim::components::VisualCmd>(band_visual_, command);
     ecm.SetChanged(band_visual_, gz::sim::components::VisualCmd::typeId, gz::sim::ComponentState::OneTimeChange);
   }
