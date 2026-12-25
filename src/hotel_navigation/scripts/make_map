@@ -6,12 +6,17 @@
 
 The route comes from the floor plan and is steered by SLAM Toolbox's own position, as on a real robot. The map is drawn
 from the scans at those positions (hotel_navigation/map_drawing.py), shifted and turned as a whole to lie straight on the
-plan, because goals are given in the plan's frame. The result goes to src/hotel_navigation/maps, or to --out. Exit code 0
-means that no wall in the map is more than 5 cm from the plan.
+plan, because goals are given in the plan's frame. It is measured both ways: nothing in the map may be more than 5 cm from
+the plan, and no wall or piece of furniture that can be seen from the driving line more than 5 cm from the map.
+
+Map, picture and numbers go to generated/map_WORLD, or to --proof. Only a map that passes is put in its place in
+src/hotel_navigation/maps, or in --out, and the exit code is 0. Otherwise the map there stays as it is.
 """
 import argparse
 import json
 import math
+import os
+import shutil
 import signal
 import subprocess
 import sys
@@ -50,7 +55,7 @@ def route():
 
 
 class Mapper(Node):
-    def __init__(self):
+    def __init__(self, limit):
         super().__init__("make_map", parameter_overrides=[Parameter("use_sim_time", value=True)])
         self.tf, self.grids, self.scans = Buffer(cache_time=Duration(seconds=3600), node=self), [], []
         self.listener = TransformListener(self.tf, self)
@@ -58,6 +63,7 @@ class Mapper(Node):
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
         self.create_subscription(OccupancyGrid, "/map", self.grids.append, latched)
         self.create_subscription(LaserScan, "/scan", self.scans.append, qos_profile_sensor_data)
+        self.limit, self.end = limit, time.monotonic() + limit
 
     @property
     def now(self):
@@ -68,19 +74,15 @@ class Mapper(Node):
         return t.translation.x, t.translation.y, 2 * math.atan2(t.rotation.z, t.rotation.w)
 
     def drive(self):
-        """A scan every 5 cm or 3 degrees, as (ranges, first angle, step), and where the LiDAR was."""
-        scans, poses, last = [], [], None
+        """The scans, as (ranges, first angle, step), and where the LiDAR was."""
+        scans, poses = [], []
         for m in self.scans:
             taken = Time.from_msg(m.header.stamp)
             matched = taken + Duration(seconds=0.4)         # SLAM Toolbox has worked the scan in by then
             if not (self.tf.can_transform("odom", m.header.frame_id, taken) and self.tf.can_transform("map", "odom", matched)):
                 continue
-            x, y, yaw = self.pose("odom", m.header.frame_id, taken)
-            if last and math.dist((x, y), last[:2]) < 0.05 and abs(math.remainder(yaw - last[2], math.tau)) < 0.05:
-                continue
-            last = x, y, yaw
             scans.append((m.ranges, m.angle_min, m.angle_increment))
-            poses.append(map_drawing.together(self.pose("map", "odom", matched), last))
+            poses.append(map_drawing.together(self.pose("map", "odom", matched), self.pose("odom", m.header.frame_id, taken)))
         return scans, poses
 
     def send(self, forward, turn):
@@ -88,9 +90,14 @@ class Mapper(Node):
         m.linear.x, m.angular.z = float(forward), float(turn)
         self.wheels.publish(m)
 
+    def in_time(self):
+        if time.monotonic() > self.end:
+            raise RuntimeError(f"the drive was not over after {self.limit:.0f} s")
+
     def pause(self, seconds):
         end = self.now + seconds
         while self.now < end:
+            self.in_time()
             time.sleep(0.01)
 
     def wait(self, ready, what, within=120):
@@ -102,6 +109,7 @@ class Mapper(Node):
 
     def steer(self, step):
         while True:
+            self.in_time()
             order = step(*self.pose())
             if order is None:
                 break
@@ -127,23 +135,51 @@ class Mapper(Node):
         self.steer(step)
 
 
+def finish(world, scans, poses, cell, proof, out, more):
+    """Draws the map into proof and measures it. Puts it into out if it passes, and says whether it did."""
+    grid, origin = map_drawing.draw(scans, poses, cell)
+    more["before laying it straight"] = map_check.compare(grid, cell, origin)
+    move = map_drawing.correction(scans, poses)
+    poses = [map_drawing.together(move, p) for p in poses]
+    grid, origin = map_drawing.draw(scans, poses, cell)
+    numbers = map_check.compare(grid, cell, origin)
+    more = {**more, "map": numbers, "laid straight by": {"x": float(move[0]), "y": float(move[1]), "degrees": math.degrees(move[2])}}
+    map_check.write_map(proof / world, grid, cell, origin)
+    map_check.draw(grid, cell, origin, proof / f"map_{world}.png", numbers, np.array(poses))
+    (proof / f"map_{world}.json").write_text(json.dumps({**more, "scans": len(scans)}, indent=1))
+    for name, found in more.items():
+        print(f"{name + ':':27}", json.dumps(found))
+    passed = numbers["worst"] <= LIMIT and numbers["missing"] <= LIMIT
+    if not passed:
+        print(f"FAILED: more than {100 * LIMIT:.0f} cm off. The map lies in {proof}; the one in {out} is as it was.")
+        return False
+    out.mkdir(parents=True, exist_ok=True)
+    for name in (f"{world}.pgm", f"{world}.yaml"):
+        shutil.copyfile(proof / name, out / f".{name}")
+        os.replace(out / f".{name}", out / name)                # so nobody ever reads half a file
+    print(f"passed, and put in {out}")
+    return True
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("world", choices=["plain", "hotel"])
-    ap.add_argument("--out", type=Path, default=ROOT / "src" / "hotel_navigation" / "maps", help="folder for the map")
-    ap.add_argument("--proof", type=Path, help="folder for the overlay and the numbers (default: with the map)")
+    ap.add_argument("--out", type=Path, default=ROOT / "src" / "hotel_navigation" / "maps", help="folder for a map that passes")
+    ap.add_argument("--proof", type=Path, help="folder for every map, its picture and its numbers (default: generated/map_WORLD)")
+    ap.add_argument("--limit", type=float, default=1200, help="give up when the drive is not over after so many real seconds")
     ap.add_argument("--speed", type=float, default=0.35, help="m/s")
     ap.add_argument("--record", type=Path, help="also record a bag, to try other settings on the same drive")
     args = ap.parse_args()
-    proof = args.proof or args.out
-    for folder in (args.out, proof):
-        folder.mkdir(parents=True, exist_ok=True)
+    proof = args.proof or ROOT / "generated" / f"map_{args.world}"
+    if proof.resolve() == args.out.resolve():
+        ap.error("--proof takes maps that fail as well, so it cannot be the folder of --out")
+    proof.mkdir(parents=True, exist_ok=True)
 
     programs = [subprocess.Popen(["ros2", "launch", "hotel_bringup", "sim.launch.py", f"world:={args.world}", "gui:=false", "mode:=mapping"])]
     if args.record:
         programs.append(subprocess.Popen(["ros2", "bag", "record", "-o", str(args.record), "/clock", "/scan", "/tf", "/tf_static", "/ground_truth/pose"]))
     rclpy.init()
-    me = Mapper()
+    me = Mapper(args.limit)
     executor = SingleThreadedExecutor()
     executor.add_node(me)
     threading.Thread(target=executor.spin, daemon=True).start()
@@ -162,6 +198,9 @@ def main():
         me.wait(lambda: len(me.grids) >= seen + 2, "the finished map", 180)
         theirs = me.grids[-1]
         scans, poses = me.drive()
+    except RuntimeError as problem:
+        print(f"FAILED: {problem}. There is no new map; the one in {args.out} is as it was.", flush=True)
+        return 1
     finally:
         for p in reversed(programs):
             p.send_signal(signal.SIGINT)
@@ -172,24 +211,12 @@ def main():
                 p.terminate()
 
     cell, corner = theirs.info.resolution, theirs.info.origin.position
-    numbers = {}
     # SLAM Toolbox publishes the centre of the first cell as if it were its corner
-    numbers["drawn by SLAM Toolbox"] = map_check.compare(np.array(theirs.data, np.int16).reshape(theirs.info.height, theirs.info.width), cell,
-                                                         (corner.x - cell / 2, corner.y - cell / 2, 0.0))
-    grid, origin = map_drawing.draw(scans, poses, cell)
-    numbers["before laying it straight"] = map_check.compare(grid, cell, origin)
-    move = map_drawing.correction(scans, poses)
-    poses = [map_drawing.together(move, p) for p in poses]
-    grid, origin = map_drawing.draw(scans, poses, cell)
-    numbers["map"] = map_check.compare(grid, cell, origin)
-    map_check.write_map(args.out / args.world, grid, cell, origin)
-    map_check.draw(grid, cell, origin, proof / f"map_{args.world}.png", numbers["map"], np.array(poses))
-    moved = {"x": float(move[0]), "y": float(move[1]), "degrees": math.degrees(move[2])}
-    (proof / f"map_{args.world}.json").write_text(json.dumps({**numbers, "laid straight by": moved, "scans": len(scans), "drive_s": took}, indent=1))
-    for name, found in {**numbers, "laid straight by": moved}.items():
-        print(f"{name + ':':27}", json.dumps(found))
+    drawn = np.array(theirs.data, np.int16).reshape(theirs.info.height, theirs.info.width)
+    more = {"drive_s": round(took, 1), "drawn by SLAM Toolbox": map_check.compare(drawn, cell, (corner.x - cell / 2, corner.y - cell / 2, 0.0))}
+    passed = finish(args.world, scans, poses, cell, proof, args.out, more)
     sys.stdout.flush()
-    return 0 if numbers["map"]["worst"] <= LIMIT else 1
+    return 0 if passed else 1
 
 
 if __name__ == "__main__":

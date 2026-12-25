@@ -1,11 +1,12 @@
-"""Lays a map over the floor plan and measures how well they agree."""
+"""Lays a map over the floor plan and measures both ways: is everything mapped real, and is everything real mapped?"""
 import json
 import math
 from pathlib import Path
 
 import numpy as np
 import yaml
-from hotel_layout import layout
+from hotel_layout import config, layout
+from scipy.spatial import cKDTree
 
 OCCUPIED, FREE = 65, 25
 
@@ -73,8 +74,48 @@ def best_fit(points, vectors):
     return -x, -y, -math.degrees(turn)
 
 
+def driving_line():
+    """Where Wren drives on every trip, a point every 0.5 m: the middle of the lobby and the corridor, then of the wing."""
+    b = config()["building"]
+    middle, wing = sum(b["corridor"]["y"]) / 2, sum(b["wing"]["x"]) / 2
+    return [(x, middle) for x in np.arange(2.0, wing, 0.5)] + [(wing, y) for y in np.arange(middle, b["wing"]["y"][1] - 0.9, 0.5)]
+
+
+def beside_floor(points):
+    """Which points lie on the edge of a floor Wren drives on, and not inside a guest room."""
+    b, edge = config()["building"], 0.01
+    floors = [(*b[name]["x"], *b[name]["y"]) for name in ("lobby", "corridor", "wing", "alcove")]
+    floors += [(k["x0"], k["x1"], k["y0"], k["y1"]) for k in layout()["keepouts"] if k["name"].startswith("doorway_")]
+    x, y = points.T
+    return np.any([(x >= x0 - edge) & (x <= x1 + edge) & (y >= y0 - edge) & (y <= y1 + edge) for x0, x1, y0, y1 in floors], axis=0)
+
+
+def in_sight(boxes, places):
+    """Points on the boxes, 2 cm apart, that a LiDAR with a ray every half degree hits three times or more from these
+    places. Looks along a face, flatter than 15 degrees, do not count."""
+    edge = np.array([[b["x0"], b["x1"], b["y0"], b["y1"]] for b in boxes]).T
+    way = np.radians(np.arange(0, 360, 0.5))
+    found = []
+    for x, y in places:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            to_x = (edge[:2, None] - x) / np.cos(way)[:, None]
+            to_y = (edge[2:, None] - y) / np.sin(way)[:, None]
+        near_x, near_y = to_x.min(axis=0), to_y.min(axis=0)
+        enters, leaves = np.maximum(near_x, near_y), np.minimum(to_x.max(axis=0), to_y.max(axis=0))
+        enters[(enters >= leaves) | (enters <= 0)] = np.inf
+        ray, box = np.arange(len(way)), enters.argmin(axis=1)
+        reach = enters[ray, box]
+        square = np.where(near_x[ray, box] >= near_y[ray, box], np.abs(np.cos(way)), np.abs(np.sin(way)))
+        good = np.isfinite(reach) & (square > 0.26)
+        found.append(np.stack([x + reach[good] * np.cos(way[good]), y + reach[good] * np.sin(way[good])], axis=1))
+    found = np.concatenate(found)
+    _, first, times = np.unique(np.round(found / 0.02).astype(int), axis=0, return_index=True, return_counts=True)
+    return found[first[times >= 3]]
+
+
 def compare(grid, cell, origin):
-    """Numbers for a map against the plan. Distances in metres."""
+    """Numbers for a map against the plan. Distances in metres. "worst" is how far a mapped cell is from the plan at most,
+    "missing" how far a wall or piece of furniture that can be seen from the driving line is from the nearest mapped cell."""
     plan = layout()
     walls, solids = at_lidar_height(plan["walls"]), at_lidar_height(plan["solids"])
     points = occupied_cells(grid, cell, origin)
@@ -82,7 +123,10 @@ def compare(grid, cell, origin):
     distance = np.hypot(*vectors.T)
     worst = int(distance.argmax())
     x, y, turn = best_fit(points, vectors)
-    return {"cells": len(points), "worst": float(distance.max()), "worst_at": points[worst].round(3).tolist(),
+    planned = in_sight(walls + solids, driving_line())
+    planned = planned[beside_floor(planned)]
+    gap = cKDTree(points).query(planned)[0]
+    return {"cells": len(points), "missing": float(gap.max()), "missing_at": planned[gap.argmax()].round(3).tolist(), "worst": float(distance.max()), "worst_at": points[worst].round(3).tolist(),
             "95 %": float(np.percentile(distance, 95)), "mean": float(distance.mean()), "over 5 cm": int((distance > 0.05).sum()),
             "shift_x": float(x), "shift_y": float(y), "turned_deg": float(turn)}
 
@@ -111,7 +155,8 @@ def draw(grid, cell, origin, path, numbers, trail=None):
         ax.scatter(*points[far].T, s=14, color="#e0402f", label="cells over 3 cm from the plan", zorder=3)
         ax.set(xlim=xs, ylim=ys, aspect="equal", xlabel="x, m", ylabel="y, m")
     axes["all"].legend(loc="upper left")
-    axes["all"].set_title(f"Map (black) under the floor plan (blue). Worst cell {100 * numbers['worst']:.1f} cm, 95 % within {100 * numbers['95 %']:.1f} cm. "
+    axes["all"].set_title(f"Map (black) under the floor plan (blue). Worst cell {100 * numbers['worst']:.1f} cm, 95 % within {100 * numbers['95 %']:.1f} cm, "
+                          f"planned walls within {100 * numbers['missing']:.1f} cm of the map.\n"
                           f"Whole map off by x {1000 * numbers['shift_x']:+.0f} mm, y {1000 * numbers['shift_y']:+.0f} mm, {numbers['turned_deg']:+.3f} degrees", loc="left")
     figure.savefig(path, dpi=80)
 
