@@ -21,8 +21,11 @@ class Library:
         self.live = live                # the real-time version of each prop instead of the one for path tracing
         self.seen, self.names, self.missing = {}, {}, set()
 
+    KEPT_IN = {"smoke_detector": "recessed_spot", "sprinkler": "recessed_spot", "exit_sign": "recessed_spot"}
+
     def file(self, prop):
-        f = ASSETS / prop / f"{prop}.blend"
+        home = self.KEPT_IN.get(prop, prop)
+        f = ASSETS / home / f"{home}.blend"
         return f if f.exists() else None
 
     def get(self, prop, variant):
@@ -167,8 +170,8 @@ def light(coll, p, art):
         lights.bulb(coll, "light_" + n, at(0, 0, .36), L["table_lamp"], .03)
     elif p["prop"] == "tag_panel":
         turn = M.to_3x3().to_4x4()
-        aim = Matrix.Rotation(math.radians(-28), 4, "X")
-        lights.strip(coll, "light_" + n, Matrix.Translation(at(0, -.067, .224)) @ turn @ aim, .13, .008, L["tag"])
+        aim = Matrix.Rotation(math.radians(-30), 4, "X")
+        lights.strip(coll, "light_" + n, Matrix.Translation(at(0, -.067, .224)) @ turn @ aim, .144, .008, L["tag"], spread=110)
     elif p["prop"] == "recessed_spot":
         x, y, z = M.translation
         if n.startswith("door_spots"):

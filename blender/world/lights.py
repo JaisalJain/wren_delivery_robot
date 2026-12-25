@@ -8,7 +8,7 @@ from design import PLAN
 from finishes import warm
 
 PER_LUMEN = 1 / 177.0       # watts of Blender light that look like one lumen of white
-LUMENS = {"beam": 640, "picture_spot": 210, "door": 190, "sconce": 290, "tag": 50, "table_lamp": 300, "niche": 110, "window": 90}
+LUMENS = {"beam": 640, "picture_spot": 210, "door": 190, "sconce": 290, "tag": 55, "table_lamp": 300, "niche": 110, "window": 90}
 COVE_LM_PER_M = 48
 CAMERA_WHITE, CAMERA_TINT = 2680, -20        # the camera is set so that ivory plaster in this light looks ivory (measured); kelvin
 
@@ -40,11 +40,11 @@ def spot(coll, name, at, target, lumens, angle, soft=.7, radius=.024, kelvin=270
     return ob
 
 
-def strip(coll, name, matrix, width, depth, lumens, kelvin=2700):
+def strip(coll, name, matrix, width, depth, lumens, kelvin=2700, spread=150):
     """A small glowing bar, facing its own -Z."""
     ob, d = _add(coll, name, "AREA", matrix, kelvin)
     d.shape, d.size, d.size_y, d.energy = "RECTANGLE", width, depth, lumens * PER_LUMEN
-    d.spread = math.radians(150)
+    d.spread = math.radians(spread)
     return ob
 
 
