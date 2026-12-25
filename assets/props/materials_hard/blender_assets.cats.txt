@@ -1,0 +1,8 @@
+VERSION 1
+
+5b0f3c52-6d0e-4c63-9f43-0b9a5d1c1a01:Hard materials/Wood:Hard materials-Wood
+5b0f3c52-6d0e-4c63-9f43-0b9a5d1c1a02:Hard materials/Metal:Hard materials-Metal
+5b0f3c52-6d0e-4c63-9f43-0b9a5d1c1a03:Hard materials/Plaster:Hard materials-Plaster
+5b0f3c52-6d0e-4c63-9f43-0b9a5d1c1a04:Hard materials/Stone:Hard materials-Stone
+5b0f3c52-6d0e-4c63-9f43-0b9a5d1c1a05:Hard materials/Finish:Hard materials-Finish
+5b0f3c52-6d0e-4c63-9f43-0b9a5d1c1a06:Hard materials/Baked:Hard materials-Baked
