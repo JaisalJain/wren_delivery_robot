@@ -42,6 +42,7 @@ NEAR = 0.5              # m: close enough to a goal to believe that the drive en
 IN_FRONT = 0.15         # m, and rad: still standing as it should to read a tag
 AT_DOCK = 0.05          # m: used only while the battery has not been heard
 MOVED = 0.25            # m: less than this is not progress
+GOT_ON = 2.0            # m nearer to the goal: what blocks the way now is something else
 LOOK_AWAY = 1.0         # s between two tries on a blocked way, during which the robot does not look
 CRUISE = 0.85           # part of the top speed that a normal trip averages
 
@@ -71,7 +72,7 @@ class Machine:
     def __init__(self, rules, places, log, robot, clock, changed=lambda: None, say=lambda text: None):
         self.rules, self.places, self.log, self.robot, self.clock = rules, places, log, robot, clock
         self._changed, self._say = changed, say
-        self.trip = self._take_back_arrival(log.trip())
+        self.trip = self._take_back_arrival(self._leave_unknown_rooms(log.trip()))
         self.starting = True            # until the robot has been stopped and found
         self._stopped = False
         self._started_at = None
@@ -187,6 +188,8 @@ class Machine:
             wait.then()
         if self.starting:
             self._find_robot(now)
+        elif self.trip.state == WAITING_FOR_PICKUP and self._docked():      # someone put it back there
+            self._go(UNDOCKING, "Wren is leaving its dock.", status=o.ON_THE_WAY, undock_tries=0, pickup_until=0.0)
         elif self.trip.state == WAITING_FOR_PICKUP and now >= self.trip.pickup_until:
             self._go(RETURNING, f"Nobody collected the order for room {self.trip.room}. Wren is bringing it back.",
                      status=o.NOT_COLLECTED, drive_tries=0)
@@ -275,6 +278,21 @@ class Machine:
         return self._job is not None and self._job.action == action
 
     # ------------------------------------------------------------ after a start
+
+    def _leave_unknown_rooms(self, trip):
+        """Nobody can drive to a room that has been taken off the floor plan since the order was placed, so staff take over."""
+        gone = [order for order in self.log.in_line() if order.room not in self.places.stops]
+        under_way = trip.state in OUTWARD
+        if (under_way or trip.state == WAITING_FOR_LOAD) and trip.room not in self.places.stops:
+            # What is on board stays in the bay until staff clear the order.
+            trip = replace(trip, state=RETURNING if under_way else DOCKED, order_id="", room=0, drive_tries=0, pickup_until=0.0,
+                           detail="Wren is on its way home." if under_way else "Wren is at its dock.")
+        elif not gone:
+            return trip
+        for order in gone:
+            self._say(f"room {order.room} is not on the floor plan any more, so its order is left to staff")
+        self.log.save(trip, {order.id: o.NEEDS_STAFF for order in gone})
+        return trip
 
     def _take_back_arrival(self, trip):
         if trip.state != WAITING_FOR_PICKUP:
@@ -378,6 +396,7 @@ class Machine:
         """Drives to `goal`, waiting and trying again when the way is blocked. `way`: how to name it to staff.
         `in_dock`: what to do instead when the robot stands in its dock, because someone put it back there."""
         moving = self.trip.detail
+        counted_from = None             # m that were left to drive when the tries began to count
 
         def go(blocked=False):
             if self._docked():
@@ -388,10 +407,17 @@ class Machine:
             self._job.once_moving = moving if blocked else ""
 
         def ended(ok, _):
+            nonlocal counted_from
             pose = self.robot.pose
             if ok and (pose is None or pose.distance(goal) < NEAR):
                 return arrived()
             tries = self.trip.drive_tries + 1
+            if pose is not None:
+                left = self.places.road(pose, goal)
+                counted_from = left if counted_from is None else counted_from
+                # Only new ground starts the count again. Shuffling to and fro in front of one blockage has to end some time.
+                if counted_from - left >= GOT_ON:
+                    tries, counted_from = 1, left
             if tries > self.rules.retries_on_blocked_path:
                 return gave_up()
             self._note(f"{way} is blocked. Wren is waiting and will try again.", drive_tries=tries)

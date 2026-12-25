@@ -178,6 +178,40 @@ def test_standing_and_looking_counts_as_waiting(s):
     assert s.machine.view()["detail"] == "Wren is on its way to room 105."
 
 
+def stops_on_the_way(s, goal, places):
+    """Something stands in the way at each of these places, one after the other: the drive ends there without success."""
+    places, usual = list(places), s.robot._end
+
+    def end(go):
+        if go.action == "drive" and go.target == goal and places:
+            s.robot.pose, s.robot.charging = places.pop(0), False
+            return False, None
+        return usual(go)
+    s.robot._end = end
+    return places
+
+
+def test_short_stops_further_and_further_on_are_counted_each_for_itself(s):
+    """A crowded corridor: more stops than Wren may try at one blockage, but it gets on after every one."""
+    start, goal, stops = PLACES.staging, PLACES.stops[108], RULES.retries_on_blocked_path + 3
+    between = [Pose(start.x + part * (goal.x - start.x), start.y + part * (goal.y - start.y))
+               for part in (n / (stops + 1) for n in range(1, stops + 1))]
+    assert PLACES.road(between[0], between[1]) > m.GOT_ON
+    left = stops_on_the_way(s, goal, between)
+    order_id = arrive(s, 108)
+    assert not left and s.status(order_id) == o.ARRIVED
+
+
+def test_shuffling_in_front_of_one_blockage_comes_to_an_end(s):
+    """To and fro is movement, and staff read that Wren is on its way again, but it is still the same blockage."""
+    goal, spots = PLACES.stops[105], [Pose(9.0, 0.0), Pose(7.6, 0.0)] * 20
+    left = stops_on_the_way(s, goal, spots)
+    order_id = s.send(105)
+    s.until(m.RETURNING)
+    assert len(spots) - len(left) == RULES.retries_on_blocked_path + 1
+    assert s.status(order_id) == o.NEEDS_STAFF and "stayed blocked" in s.machine.view()["detail"]
+
+
 @pytest.mark.parametrize("fault", ["fail", "reject", "hang"])
 def test_way_home_stays_blocked(s, fault):
     order_id = arrive(s)
@@ -405,6 +439,52 @@ def test_someone_puts_the_robot_back_in_its_dock(s, state):
     s.until(m.DOCKED)
     assert s.robot.charging and not s.log.order(order_id).open
     assert s.status(order_id) == (o.NOT_COLLECTED if state in (m.RETURNING, m.DOCKING) else o.DELIVERED)
+
+
+def test_put_back_in_its_dock_while_it_waits_at_a_door(s):
+    """The guest may not go on reading that it is at the door. It goes there again, and they get the whole time."""
+    order_id = arrive(s)
+    s.run(100)
+    s.robot.pose, s.robot.charging = PLACES.docked, True
+    s.run(1)
+    assert s.status(order_id) == o.ON_THE_WAY and s.state == m.UNDOCKING
+    assert refused(s.machine.act, order_id, "collected") == "not_allowed_now"
+    reads = s.robot.count("verify")
+    s.until(m.WAITING_FOR_PICKUP)
+    assert s.robot.count("verify") == reads + 1
+    assert s.machine.view()["pickup_seconds_left"] == pytest.approx(RULES.pickup_timeout_s, abs=1)
+    s.machine.act(order_id, "collected")
+    assert s.status(order_id) == o.DELIVERED
+
+
+@pytest.mark.parametrize("state", m.STATES)
+def test_the_room_is_gone_from_the_floor_plan(s, state):
+    """The rooms are numbered anew overnight. Whatever the log says about room 105, the service starts and goes on."""
+    if state == m.NEEDS_HELP:
+        s.robot.script["dock"] = ["fail"] * (RULES.docking_retries + 1)
+    order_id = s.order(105)
+    s.run(1)
+    if state not in (m.DOCKED, m.WAITING_FOR_LOAD):
+        s.machine.act(order_id, "loaded")
+        s.until(m.WAITING_FOR_PICKUP if state in (m.RETURNING, m.DOCKING, m.NEEDS_HELP) else state)
+    elif state == m.DOCKED:             # another order is being loaded, and this one only waits
+        s.machine.act(order_id, "cancel")
+        s.order(101)
+        order_id = s.order(105)
+    if state in (m.RETURNING, m.DOCKING, m.NEEDS_HELP):
+        s.run(RULES.pickup_timeout_s + 1)
+        s.until(state)
+    was_open, on_board = s.log.order(order_id).open, s.machine.trip.bay
+    s.kill()
+    s.start(replace(PLACES, **{name: {n: v for n, v in getattr(PLACES, name).items() if n != 105} for name in ("stops", "tags")}))
+    assert s.machine.view()["state"] and s.status(order_id) == (o.NEEDS_STAFF if was_open else o.NOT_COLLECTED)
+    later = s.order(102)
+    finish(s)
+    assert s.status(later) == o.DELIVERED and refused(s.machine.submit, 105, [{"id": "slippers", "count": 1}]) == "not_found"
+    assert order_id in [order.id for order in s.log.for_staff()]
+    assert on_board in ("", order_id)
+    s.machine.act(order_id, "clear")
+    assert s.machine.trip.bay == "" and s.log.for_staff() == []
 
 
 @pytest.mark.parametrize("state", [m.TRAVELLING, m.VERIFYING, m.WAITING_FOR_PICKUP])

@@ -11,6 +11,7 @@ rules:
   verify_attempts: 3      # tries at reading the right tag before giving up
   retries_on_blocked_path: 5
   blocked_path_wait_s: 15   # for each try, counting the time the robot stands there and looks for a way
+  ended_shown_s: 600        # the longest a room's page shows an order that is over, so that the next guest never sees it
   docking_retries: 3        # after the first try, then staff are asked for help
 
 menu:

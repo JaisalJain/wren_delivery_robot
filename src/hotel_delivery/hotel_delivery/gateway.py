@@ -9,7 +9,10 @@ Rules that hold everywhere:
 import asyncio
 import json
 import math
+import sys
+import time
 from contextlib import asynccontextmanager, contextmanager
+from datetime import datetime
 from pathlib import Path
 
 import uvicorn
@@ -19,7 +22,8 @@ from starlette.middleware.gzip import GZipMiddleware
 from starlette.responses import FileResponse, JSONResponse, Response
 from starlette.websockets import WebSocketDisconnect
 
-from .orders import Refused, as_json
+from .orders import CAME_BACK, Refused, as_json
+from .rules import Rules
 
 STATUS = {"bad_key": 403, "not_signed_in": 401, "too_many_attempts": 429, "open_order_exists": 409, "unknown_item": 400,
           "too_many_items": 400, "empty_order": 400, "not_allowed_now": 409, "not_found": 404, "robot_unavailable": 503}
@@ -42,8 +46,9 @@ def _number(value, digits=2):
 class Live:
     """Sends the newest state to everyone who listens."""
 
-    def __init__(self, backend, reader, sessions, menu):
+    def __init__(self, backend, reader, sessions, menu, ended_shown_s=600.0):
         self.backend, self.reader, self.sessions, self.menu = backend, reader, sessions, menu
+        self.ended_shown_s = ended_shown_s
         self.listeners = set()
         self.news = asyncio.Event()
 
@@ -55,7 +60,15 @@ class Live:
 
     def order_of(self, room):
         order = self.reader.latest(room)
-        return as_json(order, self.reader.in_line(), self.menu) if order else None
+        return as_json(order, self.reader.in_line(), self.menu) if order and self.still_shown(order) else None
+
+    def still_shown(self, order):
+        """Whether the room may still see its order. What one guest had must not be there for the next."""
+        if order.open or (order.status in CAME_BACK and not order.cleared):
+            return True
+        since = self.reader.over_since(order.id)
+        # A little below zero, for a clock that is put right by a second or two.
+        return since is not None and -5.0 <= time.time() - datetime.fromisoformat(since).timestamp() < self.ended_shown_s
 
     def for_room(self, room, robot):
         order = self.order_of(room)
@@ -85,7 +98,7 @@ class Live:
 
     async def run(self):
         loop = asyncio.get_running_loop()
-        due = 0.0
+        due, broken = 0.0, False
         while True:
             try:
                 await asyncio.wait_for(self.news.wait(), LOOK)
@@ -93,10 +106,19 @@ class Live:
                 pass
             changed = self.news.is_set()
             self.news.clear()
-            changed = self.reader.changed() or changed
-            if self.listeners and (changed or loop.time() >= due):
-                due = loop.time() + BEAT
-                self.tell_all()
+            try:
+                changed = self.reader.changed() or changed
+                if self.listeners and (changed or loop.time() >= due):
+                    due = loop.time() + BEAT
+                    self.tell_all()
+                    if broken:
+                        broken = False
+                        print("web_gateway: live updates work again", file=sys.stderr, flush=True)
+            except Exception as error:      # an order log that cannot be read now may be readable again soon
+                if not broken:
+                    broken = True
+                    print(f"web_gateway: live updates have stopped and are tried again: {error!r}", file=sys.stderr, flush=True)
+                await asyncio.sleep(BEAT)
 
     def tell_all(self):
         robot, ready = self.robot(), {}
@@ -216,7 +238,8 @@ def menu_json(service):
 def make_app(backend, reader, access, sessions, attempts, service, layout, dist):
     """`backend`: robot() for the newest state, and async submit(room, items), act(order_id, action), act_on_robot(action),
     which raise Refused. `dist`: folder of the built pages; looked at on every request, so it can be built at any time."""
-    live = Live(backend, reader, sessions, {item["id"]: item for item in service["menu"]})
+    live = Live(backend, reader, sessions, {item["id"]: item for item in service["menu"]},
+                Rules.from_service(service).ended_shown_s)
     dist = Path(dist)
 
     @asynccontextmanager
@@ -292,7 +315,7 @@ def make_app(backend, reader, access, sessions, attempts, service, layout, dist)
     async def guest_action(request: Request, order_id: str, action: str):
         room = guest(request)
         order = reader.order(order_id)
-        if action not in ("collected", "cancel") or order is None or order.room != room:
+        if action not in ("collected", "cancel") or order is None or order.room != room or not live.still_shown(order):
             raise Refused("not_found", "We could not find that order.")
         await backend.act(order_id, action)
         return order_json(order_id)
@@ -309,12 +332,14 @@ def make_app(backend, reader, access, sessions, attempts, service, layout, dist)
 
     @app.post("/api/staff/login")
     async def login(request: Request):
+        # The body first: from the check to the count nothing may be awaited, or guesses sent together would all pass the check.
+        passcode = (await read_json(request)).get("passcode")
         address = request.client.host if request.client else ""
         wait = attempts.wait(address)
         if wait > 0:
             return refusal("too_many_attempts", "Too many wrong tries. Please wait half a minute.",
                            **{"Retry-After": str(math.ceil(wait))})
-        if not access.is_passcode((await read_json(request)).get("passcode")):
+        if not access.is_passcode(passcode):
             attempts.failed(address)
             raise Refused("bad_key", "That passcode is not right.")
         attempts.passed(address)

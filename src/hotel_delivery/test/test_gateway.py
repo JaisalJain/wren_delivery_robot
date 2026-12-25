@@ -3,11 +3,13 @@ import asyncio
 import http.client
 import json
 import socket
+import sqlite3
 import stat
 import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import pytest
@@ -17,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).parent))
 from pretend import RULES, Service, layout, m, service  # noqa: E402
 
 from hotel_delivery import gateway  # noqa: E402
-from hotel_delivery.access import Access, Attempts, StaffSessions  # noqa: E402
+from hotel_delivery.access import TRIES, TRIES_OF_ALL, Access, Attempts, StaffSessions  # noqa: E402
 from hotel_delivery.order_log import OrderReader  # noqa: E402
 from hotel_delivery.orders import Refused  # noqa: E402
 
@@ -196,6 +198,109 @@ def test_passcode_guessing_is_slowed_down(web):
     web.sign_in()
 
 
+async def together(web, path, bodies, **headers):
+    """One connection for each body. All send their headers first, and the bodies only when every connection is waiting."""
+    go, waiting = asyncio.Event(), []
+    more = "".join(f"{name.replace('_', '-')}: {value}\r\n" for name, value in headers.items())
+
+    async def one(body):
+        body = json.dumps(body).encode()
+        read, write = await asyncio.open_connection("127.0.0.1", web.port)
+        write.write(f"POST {path} HTTP/1.1\r\nHost: x\r\nConnection: close\r\n{more}Content-Length: {len(body)}\r\n\r\n".encode())
+        await write.drain()
+        waiting.append(1)
+        await go.wait()
+        write.write(body)
+        await write.drain()
+        answer = await read.read()
+        write.close()
+        return int(answer.split()[1])
+    tasks = [asyncio.create_task(one(body)) for body in bodies]
+    while len(waiting) < len(tasks):
+        await asyncio.sleep(0.01)
+    await asyncio.sleep(0.3)            # so that the gateway has read all the headers
+    go.set()
+    return await asyncio.wait_for(asyncio.gather(*tasks), 20)
+
+
+def test_passcodes_guessed_at_the_same_moment_are_counted_too(web):
+    right = web.access.passcode
+    wrong = [f"{n:06d}" for n in range(121) if f"{n:06d}" != right][:120]
+    answers = asyncio.run(together(web, "/api/staff/login", [{"passcode": code} for code in [*wrong, right]]))
+    assert answers.count(403) <= TRIES and answers.count(429) >= len(wrong) - TRIES, "too many guesses were judged"
+    is_refusal(web.call("POST", "/api/staff/login", {"passcode": right}), 429, "too_many_attempts")
+    web.now[0] += 31
+    web.sign_in()
+
+
+def test_guessing_from_many_addresses():
+    now = [0.0]
+    tries = Attempts(lambda: now[0])
+    judged = 0
+    for n in range(200):                # one device that takes a new address for every guess
+        if not tries.wait(f"10.0.0.{n}"):
+            judged += 1
+            tries.failed(f"10.0.0.{n}")
+    assert judged == TRIES_OF_ALL and 0 < tries.wait("192.168.1.5") <= 30
+    now[0] += 31
+    assert tries.wait("10.0.0.1") == tries.wait("192.168.1.5") == 0
+    for n in range(60):                 # ordinary mistakes, now and then, never keep anyone waiting
+        tries.failed(f"10.0.1.{n}")
+        now[0] += 40
+        assert tries.wait("192.168.1.5") == 0
+
+
+def test_room_keys_cannot_be_guessed(web):
+    """There is no limit on tries here, because no number of them helps: 128 random bits, checked before the body is read."""
+    assert len(set(web.access._keys.values())) == len(ROOMS) and all(len(key) >= 22 for key in web.access._keys.values())
+    bodies = [{"items": [{"id": "water_still", "count": 1}]}] * 60
+    assert asyncio.run(together(web, "/api/orders", bodies, X_Room=105, X_Room_Key=web.key(106))) == [403] * 60
+    assert web.call("GET", "/api/orders/current", room=105) == (200, {"order": None})
+    # The right key, sixty times at once, is still one order.
+    answers = asyncio.run(together(web, "/api/orders", bodies, X_Room=105, X_Room_Key=web.key(105)))
+    assert sorted(answers) == [200] + [409] * 59
+
+
+def test_the_next_guest_does_not_see_the_last_order(web):
+    cookie, log = web.sign_in(), lambda: web.backend.service.log
+    seen = lambda: (web.call("GET", "/api/orders/current", room=105)[1]["order"] or {}).get("status")
+
+    async def pushed():
+        async with web.room_socket(105) as ws:
+            return ((await newest(ws))["order"] or {}).get("status")
+
+    def later(minutes):
+        """As if everything about these orders had happened that long ago."""
+        async def go():
+            at = datetime.now(timezone.utc) - timedelta(minutes=minutes)
+            log().db.execute("UPDATE history SET at = ?", (at.isoformat(timespec="seconds"),))
+        asyncio.run_coroutine_threadsafe(go(), web.backend.loop).result(5)
+
+    def ends(ending):
+        order_id = web.order(105)[1]["order"]["id"]
+        assert seen() == "being_prepared", "a new order takes the place of the last one at once"
+        if ending == "cancelled":
+            web.call("POST", f"/api/orders/{order_id}/cancel", room=105)
+            return order_id
+        web.call("POST", f"/api/staff/orders/{order_id}/loaded", cookie=cookie)
+        web.backend.until(m.WAITING_FOR_PICKUP)
+        if ending == "delivered":
+            web.call("POST", f"/api/orders/{order_id}/collected", room=105)
+        web.backend.until(m.DOCKED)
+        return order_id
+
+    for ending in ("cancelled", "delivered", "not_collected"):
+        order_id = ends(ending)
+        if ending == "not_collected":
+            later(600)
+            assert seen() == ending, "it stays until staff have seen to it"
+            assert web.call("POST", f"/api/staff/orders/{order_id}/clear", cookie=cookie)[0] == 200
+        for minutes, status in ((0, ending), (9.8, ending), (10.1, None), (24 * 60, None), (-60, None)):
+            later(minutes)
+            assert (seen(), asyncio.run(pushed())) == (status, status), f"{ending}, {minutes} minutes later"
+        is_refusal(web.call("POST", f"/api/orders/{order_id}/collected", room=105), 404, "not_found")
+
+
 def test_a_room_cannot_see_or_touch_another_rooms_order(web):
     status, answer = web.order(105, (("towel_bath", 2),))
     order_id = answer["order"]["id"]
@@ -330,6 +435,37 @@ def test_five_times_a_second_and_at_once_on_a_change(web):
                 await newest(ws, lambda s: not s["order"]["open"])
             assert max(delays) < 0.15, delays
     asyncio.run(run())
+
+
+def test_live_updates_survive_a_log_that_cannot_be_read(web, capfd):
+    reader = web.app.state.live.reader
+    web.order(105)
+
+    def unreadable(*_):
+        raise sqlite3.DatabaseError("database disk image is malformed")
+
+    async def count(ws, seconds):
+        begin, messages = time.monotonic(), 0
+        while (left := begin + seconds - time.monotonic()) > 0:
+            try:
+                await asyncio.wait_for(ws.recv(), left)
+                messages += 1
+            except asyncio.TimeoutError:
+                break
+        return messages
+
+    async def run():
+        async with web.room_socket(105) as ws:
+            assert await count(ws, 1) >= 4
+            reader.latest = unreadable
+            assert await count(ws, 1.5) <= 1
+            del reader.latest
+            assert await count(ws, 2) >= 8, "nothing came any more on the open socket"
+        async with web.room_socket(105) as ws:
+            assert await count(ws, 1) >= 4
+    asyncio.run(run())
+    said = capfd.readouterr().err
+    assert said.count("malformed") == 1 and said.count("work again") == 1, said
 
 
 def dead_socket(web, room):

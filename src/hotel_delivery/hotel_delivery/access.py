@@ -19,6 +19,7 @@ HEADER = """# Room keys and the staff passcode. Private: git ignores this file.
 """
 SIGNED_IN_FOR = 7 * 24 * 3600.0     # s
 TRIES, LOCKED_FOR = 5, 30.0         # wrong passcodes from one address, then s of waiting
+TRIES_OF_ALL = 20                   # wrong passcodes from all addresses together, without a pause as long as that
 
 
 def _same(a, b):
@@ -125,26 +126,32 @@ class StaffSessions:
 
 
 class Attempts:
-    """Slows down guessing. Each address is counted alone, so nobody can lock the staff out from another device."""
+    """Slows down guessing. Each address is counted alone, so a few wrong tries elsewhere never keep the staff waiting. All of
+    them together are counted too, because one device can take many addresses.
+
+    `wait`, the comparison and `failed` belong together: nothing may be awaited in between, or guesses that arrive at the same
+    moment would all be let through."""
 
     def __init__(self, clock=time.monotonic):
-        self.clock, self.wrong = clock, {}
+        self.clock, self.wrong, self.of_all = clock, {}, (0, 0.0)
 
     def wait(self, address):
         """Seconds this address still has to wait, 0 if it may try."""
-        count, until = self.wrong.get(address, (0, 0.0))
-        if count >= TRIES:
-            if self.clock() < until:
-                return until - self.clock()
+        now, (count, until) = self.clock(), self.wrong.get(address, (0, 0.0))
+        if count >= TRIES and now >= until:
             del self.wrong[address]
-        return 0.0
+        waits = [until] if count >= TRIES else []
+        if self.of_all[0] >= TRIES_OF_ALL:
+            waits.append(self.of_all[1])
+        return max(0.0, max(waits, default=now) - now)
 
     def failed(self, address):
+        now = self.clock()
         if len(self.wrong) > 1000:
-            now = self.clock()
             self.wrong = {a: (n, until) for a, (n, until) in self.wrong.items() if until > now}
-        count = self.wrong.get(address, (0, 0.0))[0] + 1
-        self.wrong[address] = (count, self.clock() + LOCKED_FOR)
+        self.wrong[address] = (self.wrong.get(address, (0, 0.0))[0] + 1, now + LOCKED_FOR)
+        count, until = self.of_all
+        self.of_all = (count + 1 if now < until else 1, now + LOCKED_FOR)
 
     def passed(self, address):
         self.wrong.pop(address, None)

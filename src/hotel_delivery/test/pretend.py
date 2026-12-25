@@ -96,10 +96,10 @@ class Service:
         self.states, self.machine, self.log = [], None, None
         self.start()
 
-    def start(self):
+    def start(self, places=PLACES):
         self.log = OrderLog(self.data)
         self.robot.last_read = None     # what was read before a restart proves nothing after it
-        self.machine = m.Machine(self.rules, PLACES, self.log, self.robot, lambda: self.robot.now, self._changed)
+        self.machine = m.Machine(self.rules, places, self.log, self.robot, lambda: self.robot.now, self._changed)
         self.robot.listener = self.machine
 
     def _changed(self):

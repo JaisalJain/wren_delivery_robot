@@ -20,6 +20,7 @@ class Rules:
     menu: dict                          # item id -> {"name", "detail", "max"}, in menu order
 
     docking_retries: int = 3            # after the first try
+    ended_shown_s: float = 600.0        # the longest a room's page may show an order that is over, in real time
     undock_attempts: int = 3
     server_wait_s: float = 10.0         # for a part of the robot that is not running
     stop_timeout_s: float = 60.0        # after a start: for whatever the robot was still doing to be cancelled

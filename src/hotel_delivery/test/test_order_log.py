@@ -156,6 +156,20 @@ def test_reader(tmp_path):
     assert reader.changed() and [o.room for o in reader.in_line()] == [103]
 
 
+def test_since_when_an_order_is_over(tmp_path):
+    reader, log = OrderReader(tmp_path), OrderLog(tmp_path)
+    assert reader.over_since("x") is None
+    for ending, over in (("delivered", True), ("cancelled", True), ("not_collected", False), ("needs_staff", False)):
+        order = log.add(101, WATER, 1)
+        assert reader.over_since(order.id) is None
+        log.save(Trip(), {order.id: ending})
+        assert bool(reader.over_since(order.id)) == over
+        log.db.execute("UPDATE history SET at = '2020-01-01T00:00:00+00:00' WHERE order_id = ?", (order.id,))
+        if not over:
+            log.save(Trip(), clear=order.id)
+            assert reader.over_since(order.id) > "2020-01-02", "counted from the clearing, not from the end of the trip"
+
+
 def test_an_older_log_still_opens(tmp_path):
     """Fields that this version does not know are ignored, and missing ones get their usual value."""
     log = OrderLog(tmp_path)

@@ -29,6 +29,7 @@ CREATE TABLE IF NOT EXISTS trip (only_row INTEGER PRIMARY KEY CHECK (only_row = 
 CREATE TABLE IF NOT EXISTS history (
   number INTEGER PRIMARY KEY AUTOINCREMENT, at TEXT NOT NULL, state TEXT NOT NULL, order_id TEXT NOT NULL,
   status TEXT NOT NULL, detail TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS history_by_order ON history (order_id, number);
 """
 COLUMNS = "number, id, room, items, status, placed_at, cleared"
 
@@ -91,6 +92,12 @@ class _Queries:
     def latest(self, room):
         found = self._orders("WHERE room = ?", (room,), "number DESC LIMIT 1")
         return found[0] if found else None
+
+    def over_since(self, order_id):
+        """When the order was delivered or cancelled, or cleared by staff, as ISO time. None if it never was."""
+        row = self.db.execute("SELECT at FROM history WHERE order_id = ? AND status IN (?, ?, 'cleared') ORDER BY number DESC "
+                              "LIMIT 1", (order_id, o.DELIVERED, o.CANCELLED)).fetchone()
+        return row[0] if row else None
 
     def trip(self):
         row = self.db.execute("SELECT data FROM trip").fetchone()
@@ -234,6 +241,9 @@ class OrderReader(_Queries):
 
     def _orders(self, *args, **kwargs):
         return super()._orders(*args, **kwargs) if self._ready() else []
+
+    def over_since(self, order_id):
+        return super().over_since(order_id) if self._ready() else None
 
     def trip(self):
         return super().trip() if self._ready() else Trip()
