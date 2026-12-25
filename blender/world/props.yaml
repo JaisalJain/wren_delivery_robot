@@ -1,0 +1,108 @@
+# Where every prop stands, and the sizes a prop needs in order to join the building. Read by blender/world/assemble.py.
+#
+# Metres and degrees. A prop is modelled at real size, +Z up, its front facing -Y, its origin where it touches the
+# floor or wall. Positions refer to names in config/hotel_layout.yaml, so a layout change moves everything with it:
+#   door: 103        middle of that door, on the back plane of its recess (which is the collision wall), at floor level
+#   tag: 103         middle of the tag, on the wall line
+#   solid: NAME      middle of that box's wall side, at floor level (`centred`: middle of the box; `top`: on top of it)
+#   wall: north, along: 12.4     a point on that wall. `on: plaster` moves it back to the plaster face above the dado
+#   on: PLACEMENT    stands on top of another placement; dx, dy are measured in that placement's own axes
+# yaw 0 faces south, 90 faces east, 180 faces north, -90 faces west. Left out, it follows the wall.
+#
+# Wall build-up: panelling crests on the wall line up to 1.05 m, plaster face 10 mm behind it above that.
+
+joins:       # sizes the building relies on; everything else is in the layout file or free
+  door:
+    frame: {x: [-0.65, 0.65], z: [0, 2.42], y: [0, 0.20]}     # fills the back of the recess, face at y = 0
+    leaf: {thickness: 0.06, face_y: 0.03, gap: 0.003}         # closed doors: own object, origin on the hinge line x = +0.475
+    open: {frame: door_frame_open, hinge_y: 0.20, hinge_x: {101: 0.475, 107: -0.475}}  # rebate on the room side
+    number_plate: {x: 0, z: 1.55}
+    in_front_of_wall: {below_0.9: 0.0, lever: 0.065}
+  sconce: {width: 0.13, height: 0.36, depth: 0.13, origin: centre of the backplate}
+  tag_panel:
+    plate_face_y: -0.0195                                     # the tag itself is placed at -0.020 by the world file
+    frame_face_y: -0.025
+    clear_middle: 0.16
+    picture_light: {lowest_z: 0.21, width: 0.16, depth: 0.08} # above the centre: clears the robot and the LiDAR
+  recessed_spot: {outside_diameter: 0.085, proud: 0.003, points: down}
+  niche_sculpture: {opening: [0.70, 1.10], depth: 0.28, sill_z: 1.12, trim: 0.012}   # brass trim covers the cut in the plaster
+  lift_doors: {opening: [1.00, 2.20], frame_width: 0.12, frame_proud: 0.015}
+  windows: {frame: flush with the wall line, glass: 12 mm behind it}
+
+ceiling:     # the coffers are part of the building; z = 0 is the ceiling height and they rise from there
+  band_at_wall: 0.30          # flat underside between the wall and the opening
+  band_at_beam: 0.11          # half of the 0.22 beam that two coffers share
+  rise: 0.23
+  divisions: {corridor: 6, wing: 4, lobby: [3, 3]}
+
+placements:
+  # ---- one set for every room, straight from the layout
+  - {id: door_*,      prop: door,      at: {door: each_room},     variant: number}
+  - {id: door_linen,  prop: door,      at: {door: linen_store},   variant: linen}
+  - {id: tag_panel_*, prop: tag_panel, at: {tag: each_room}}
+  - {id: sconce_*,    prop: sconce,    at: {tag: each_room, z: 1.72, on: plaster}}
+
+  # ---- lobby
+  - {id: lift_1,        prop: lift_doors,      at: {wall: west, along: 0.25}}
+  - {id: lift_2,        prop: lift_doors,      at: {wall: west, along: 1.85}}
+  - {id: sconce_lift,   prop: sconce,          at: {wall: west, along: 1.05, z: 1.72, on: plaster}}
+  - {id: sconce_dock_l, prop: sconce,          at: {wall: west, along: -0.62, z: 1.72, on: plaster}}
+  - {id: sconce_dock_r, prop: sconce,          at: {wall: west, along: -1.78, z: 1.72, on: plaster}}
+  - {id: dock,          prop: dock,            at: {solid: dock_back_panel}, yaw: 90}
+  - {id: counter,       prop: staff_counter,   at: {solid: staff_counter}, yaw: 180}
+  - {id: counter_lamp,  prop: lamps,           variant: counter, at: {on: counter, dx: 1.10, dy: -0.25}}
+  - {id: sofa,          prop: sofa,            at: {solid: lobby_sofa}, yaw: 0}
+  - {id: rug,           prop: lobby_table_rug, variant: rug,   at: {solid: lobby_table, centred: true}, yaw: 0}
+  - {id: low_table,     prop: lobby_table_rug, variant: table, at: {solid: lobby_table, centred: true}, yaw: 0}
+  - {id: armchair_w,    prop: armchairs,       variant: west,  at: {solid: armchair_west, centred: true}, yaw: 90}
+  - {id: armchair_e,    prop: armchairs,       variant: east,  at: {solid: armchair_east, centred: true}, yaw: -90}
+  - {id: floor_lamp,    prop: lamps,           variant: floor, at: {solid: lobby_floor_lamp, centred: true}, yaw: 0}
+  - {id: branches,      prop: branches,        at: {solid: lobby_branches, centred: true}, yaw: 0}    # the plinth stands square; only the vessel is turned
+  - {id: art_sofa,      prop: art_frames,      variant: wide,  at: {wall: north, along: 4.7, z: 1.70, on: plaster}}
+  - {id: art_counter,   prop: art_frames,      variant: pair,  at: {wall: south, along: 3.1, z: 1.72, on: plaster}}
+  - {id: exit_sign,     prop: exit_sign,       at: {ceiling: [7.25, 0.0], band: beam}, yaw: 90}
+
+  # ---- main corridor
+  - {id: cabinet_n,     prop: cabinet,         variant: a, at: {solid: cabinet_north}, yaw: 0}
+  - {id: cabinet_s,     prop: cabinet,         variant: b, at: {solid: cabinet_south}, yaw: 180}
+  - {id: lamp_n,        prop: lamps,           variant: table, at: {on: cabinet_n, dx: 0.38, dy: -0.19}}
+  - {id: lamp_s,        prop: lamps,           variant: table, at: {on: cabinet_s, dx: 0.36, dy: -0.19}}
+  - {id: books_n,       prop: small_objects,   variant: books, at: {on: cabinet_n, dx: -0.30, dy: -0.18}, turn: 8}
+  - {id: bowl_s,        prop: small_objects,   variant: bowl,  at: {on: cabinet_s, dx: -0.30, dy: -0.20}}
+  - {id: paper_s,       prop: small_objects,   variant: newspaper, at: {on: cabinet_s, dx: 0.02, dy: -0.22}, turn: -12}
+  - {id: art_n1,        prop: art_frames,      variant: portrait_1,  at: {wall: north, along: 10.7, z: 1.66, on: plaster}}
+  - {id: art_n2,        prop: art_frames,      variant: landscape_1, at: {wall: north, along: 12.7, z: 1.66, on: plaster}}
+  - {id: art_n3,        prop: art_frames,      variant: portrait_2,  at: {wall: north, along: 19.35, z: 1.66, on: plaster}}
+  - {id: art_s1,        prop: art_frames,      variant: portrait_3,  at: {wall: south, along: 9.6, z: 1.66, on: plaster}}
+  - {id: art_s2,        prop: art_frames,      variant: landscape_2, at: {wall: south, along: 13.8, z: 1.72, on: plaster}}
+  - {id: art_s3,        prop: art_frames,      variant: portrait_4,  at: {wall: south, along: 17.95, z: 1.66, on: plaster}}
+  - {id: niche,         prop: niche_sculpture, at: {wall: east, along: 0.0, z: 1.12, on: plaster}}
+
+  # ---- wing
+  - {id: cabinet_w,     prop: cabinet,         variant: a, at: {solid: cabinet_wing}, yaw: -90}
+  - {id: lamp_w,        prop: lamps,           variant: table, at: {on: cabinet_w, dx: 0.38, dy: -0.19}}
+  - {id: flowers_w,     prop: small_objects,   variant: flowers, at: {on: cabinet_w, dx: -0.28, dy: -0.19}}
+  - {id: art_w1,        prop: art_frames,      variant: landscape_3, at: {wall: wing_west, along: 2.6, z: 1.66, on: plaster}}
+  - {id: art_w2,        prop: art_frames,      variant: portrait_5,  at: {wall: wing_west, along: 5.8, z: 1.66, on: plaster}}
+  - {id: art_w3,        prop: art_frames,      variant: portrait_6,  at: {wall: east, along: 5.8, z: 1.70, on: plaster}}
+  - {id: window_seat,   prop: window_seat,     variant: alcove, at: {solid: alcove_bench}, yaw: 90}
+  - {id: curtains_wing, prop: window_seat,     variant: wing_curtains, at: {wall: wing_end, along: 21.8}}
+
+  # ---- rooms seen through their open doors
+  - {id: bed_101,       prop: bed,             at: {solid: headboard_101}, yaw: 0}
+  - {id: bed_107,       prop: bed,             at: {solid: headboard_107}, yaw: -90}
+  - {id: lamp_101,      prop: lamps,           variant: bedside, at: {solid: nightstand_101, centred: true, top: true, dx: 0.05, dy: 0.05}}
+  - {id: lamp_107,      prop: lamps,           variant: bedside, at: {solid: nightstand_107, centred: true, top: true, dx: 0.05, dy: 0.05}}
+  - {id: ipad_101,      prop: small_objects,   variant: ipad, at: {solid: nightstand_101, centred: true, top: true, dx: -0.10, dy: -0.10}}
+  - {id: ipad_107,      prop: small_objects,   variant: ipad, at: {solid: nightstand_107, centred: true, top: true, dx: -0.10, dy: -0.10}}
+  - {id: chair_101,     prop: armchairs,       variant: room, at: {solid: chair_101, centred: true}, yaw: -60}
+  - {id: chair_107,     prop: armchairs,       variant: room, at: {solid: chair_107, centred: true}, yaw: 30}
+  - {id: curtains_101,  prop: window_seat,     variant: room_curtains, at: {wall: room_101_window}}
+  - {id: curtains_107,  prop: window_seat,     variant: room_curtains, at: {wall: room_107_window}}
+
+  # ---- ceiling services, lined up with the coffers
+  - {id: spots,         prop: recessed_spot,   at: {ceiling: every_beam, across: 0.0}}
+  - {id: door_spots,    prop: recessed_spot,   at: {ceiling: every_door}}      # in the head of each door recess
+  - {id: art_spots,     prop: recessed_spot,   at: {ceiling: every_picture, from_wall: 0.17}}
+  - {id: detectors,     prop: smoke_detector,  at: {ceiling: every_third_coffer}}
+  - {id: sprinklers,    prop: sprinkler,       at: {ceiling: every_second_beam, across: 0.55}}
