@@ -36,10 +36,11 @@ class World:
         pose.position.x, pose.position.y, pose.position.z = float(x), float(y), float(z)
         pose.orientation.z, pose.orientation.w = math.sin(yaw / 2), math.cos(yaw / 2)
 
-    def add(self, name, sdf, x, y, z=0.0, yaw=0.0):
-        """Adds a model. sdf: the text of a complete <sdf> document."""
+    def add(self, name, sdf, x=None, y=None, z=0.0, yaw=0.0):
+        """Adds a model. sdf: the text of a complete <sdf> document. Without x and y it goes where the document says."""
         request = EntityFactory(name=name, sdf=sdf)
-        self._place(request.pose, x, y, z, yaw)
+        if x is not None:
+            self._place(request.pose, x, y, z, yaw)
         self._call("create", request, EntityFactory)
 
     def add_box(self, name, size, x, y, yaw=0.0, colour="0.35 0.25 0.18"):
@@ -64,3 +65,14 @@ class World:
         if not done:
             raise RuntimeError("Gazebo does not answer")
         return {m.name: m for m in scene.model}
+
+
+def onlooker(name, stop, forward, left, height, aim, fov=0.6, rate=5):
+    """A camera that looks at Wren standing at `stop`, from so far ahead of it and to its left, as a model for the world.
+    Pictures: /check/<name>. aim: the height of the point it looks at."""
+    c, s = math.cos(stop["yaw"]), math.sin(stop["yaw"])
+    back, down = math.atan2(-left, -forward), math.atan2(height - aim, math.hypot(forward, left))
+    return f'''<model name="{name}"><static>true</static><pose>{stop["x"] + c * forward - s * left} {stop["y"] + s * forward + c * left} {height} 0 {down}
+        {stop["yaw"] + back}</pose><link name="l"><sensor name="{name}" type="camera"><update_rate>{rate}</update_rate><topic>/check/{name}</topic><camera>
+        <horizontal_fov>{fov}</horizontal_fov><image><width>1200</width><height>1000</height></image><clip><near>0.05</near><far>30</far></clip>
+        </camera></sensor></link></model>'''

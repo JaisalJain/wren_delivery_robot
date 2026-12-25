@@ -34,11 +34,14 @@ install(TARGETS base_driver bridge DESTINATION lib/${PROJECT_NAME})
 # Loaded by Gazebo itself; the launch file tells it where to look
 add_library(hotel_thing SHARED src/thing.cpp)
 target_link_libraries(hotel_thing gz-sim8::core gz-plugin2::register)
-install(TARGETS hotel_thing DESTINATION lib/${PROJECT_NAME}/plugins)
+add_library(hotel_display SHARED src/display.cpp)
+target_link_libraries(hotel_display gz-sim8::core gz-plugin2::register)
+install(TARGETS hotel_thing hotel_display DESTINATION lib/${PROJECT_NAME}/plugins)
 
 ament_python_install_package(hotel_gazebo)
 
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS scripts/battery scripts/check_robot scripts/scene DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/battery scripts/check_exterior scripts/check_robot scripts/display scripts/hotel_world
+  scripts/scene DESTINATION lib/${PROJECT_NAME})
 
 ament_package()

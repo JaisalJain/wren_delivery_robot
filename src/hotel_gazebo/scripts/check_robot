@@ -7,6 +7,7 @@
     ros2 run hotel_gazebo check_robot rest --out DIR      a minute standing still at the dock
     ros2 run hotel_gazebo check_robot limits --out DIR    hard stops, lost commands, touching a wall, charging contacts
     ros2 run hotel_gazebo check_robot scene --out DIR     obstacles, a walking stand-in, a shove, an unplugged LiDAR
+    ros2 run hotel_gazebo check_robot display --out DIR   the light band in every state, orders in the bay, and that Wren feels neither
 
 It starts the plain world itself and stops it afterwards. Exit code 0 means every line passed. Add --attach to use a
 simulation that is already running; then /odom is compared too, if somebody publishes it. The limits of 2 % and 2
@@ -358,6 +359,13 @@ def cloud(msg):
     raw = np.frombuffer(bytes(msg.data), np.uint8).reshape(-1, msg.point_step)
     pts = np.stack([raw[:, at[k]:at[k] + 4].copy().view(np.float32)[:, 0] for k in "xyz"], axis=1)
     return pts[np.isfinite(pts).all(axis=1)], int(np.isnan(pts).any(axis=1).sum())
+
+
+def distances(msg):
+    """Depth of every pixel of a PointCloud2, 5 m where nothing is seen."""
+    at = next(f.offset for f in msg.fields if f.name == "x")
+    raw = np.frombuffer(bytes(msg.data), np.uint8).reshape(-1, msg.point_step)
+    return np.nan_to_num(raw[:, at:at + 4].copy().view(np.float32)[:, 0], posinf=5, neginf=0)
 
 
 def picture(msg):
@@ -731,8 +739,146 @@ def check_scene(bot, rep, args):
     scene.remove("clumsy")
 
 
+# ------------------------------------------------------------------------------------- what Wren shows
+
+STOP = layout()["rooms"][103]["stop"]
+
+
+def check_display(bot, rep, args):
+    from hotel_gazebo.world import onlooker
+    from hotel_interfaces.msg import Cargo, CargoItem, DeliveryState
+    from PIL import Image as Picture
+    latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+    state_pub, cargo_pub = bot.create_publisher(DeliveryState, "/delivery/state", latched), bot.create_publisher(Cargo, "/delivery/cargo", latched)
+    sides = {"left": 1.35, "right": -1.35}
+    bridge = subprocess.Popen(["ros2", "run", "ros_gz_bridge", "parameter_bridge"]
+                              + [f"/check/{n}@sensor_msgs/msg/Image[gz.msgs.Image" for n in sides], stdout=subprocess.DEVNULL)
+    for name, left in sides.items():
+        World().add(name, f'<sdf version="1.9">{onlooker(name, STOP, -0.35, left, 0.75, 0.30, 0.5, 15)}</sdf>')
+        bot.listen(f"/check/{name}", Image, qos_profile_sensor_data)
+    for topic, kind in (("/scan", LaserScan), ("/camera/image_raw", Image), ("/camera/points", PointCloud2)):
+        bot.listen(topic, kind, qos_profile_sensor_data)
+    bot.listen("/ground_truth/contacts", Contacts)
+
+    def look(name):
+        bot.wait(0.7)
+        return picture(bot.wait_for(f"/check/{name}", 1)[0]).astype(int)
+
+    def tell(state):
+        state_pub.publish(DeliveryState(state=state))
+
+    def load(**items):
+        cargo_pub.publish(Cargo(order_id="1" if items else "", items=[CargoItem(id=i, count=n) for i, n in items.items()]))
+
+    def senses():
+        bot.wait(0.3)
+        scan = np.mean([np.minimum(m.ranges, 12) for m in bot.wait_for("/scan", 10)], 0)
+        lens = np.mean([picture(m).astype(float) for m in bot.wait_for("/camera/image_raw", 10)], 0)
+        depth = np.mean([distances(m) for m in bot.wait_for("/camera/points", 10)], 0)
+        return scan, lens, depth
+
+    # The band. Its pixels are those that turn from white to green.
+    bot.wait_for("/check/left", 3)
+    load()
+    empty = {n: look(n) for n in sides}
+    tell(DeliveryState.WAITING_FOR_PICKUP)
+    green = look("left")
+    band = (green - empty["left"])[..., 0] < -25
+    shown, sheet = {}, []
+    for state in (DeliveryState.DOCKED, DeliveryState.WAITING_FOR_LOAD, DeliveryState.WAITING_FOR_PICKUP, DeliveryState.NEEDS_HELP):
+        tell(state)
+        view = look("left")
+        shown[state] = view[band].mean(0)
+        sheet.append(view)
+    r, g, b = shown[DeliveryState.DOCKED]
+    rep.line("warm white at rest", r > g > b and b > 0.55 * r and np.allclose(shown[DeliveryState.WAITING_FOR_LOAD], shown[DeliveryState.DOCKED], atol=2),
+             f"{r:.0f} {g:.0f} {b:.0f} over {int(band.sum())} pixels")
+    r, g, b = shown[DeliveryState.WAITING_FOR_PICKUP]
+    rep.line("green at the door", g > 1.4 * r and g > 1.4 * b, f"{r:.0f} {g:.0f} {b:.0f}")
+    r, g, b = shown[DeliveryState.NEEDS_HELP]
+    rep.line("amber when it needs help", r > 1.3 * g > 1.3 * 1.5 * b, f"{r:.0f} {g:.0f} {b:.0f}")
+
+    tell(DeliveryState.TRAVELLING)
+    bot.wait(0.5)
+    n = len(bot.log["/check/left"])
+    bot.wait(10.0)
+    views = [m for _, m in bot.log["/check/left"][n:]]
+    t = np.array([seconds(m.header.stamp) for m in views])
+    bright = np.array([picture(m)[band].mean() for m in views])
+    middle = (bright.max() + bright.min()) / 2
+    rises = [t[i] + (middle - bright[i]) / (bright[i + 1] - bright[i]) * (t[i + 1] - t[i]) for i in range(len(t) - 1) if bright[i] < middle <= bright[i + 1]]
+    period = float(np.mean(np.diff(rises))) if len(rises) > 1 else 0.0
+    step = float(np.abs(np.diff(bright)).max())
+    rep.line("slow, smooth pulse while travelling", 2.5 < period < 4 and bright.min() < 0.75 * bright.max() and step < 0.25 * np.ptp(bright),
+             f"every {period:.2f} s, brightness {bright.min():.0f} to {bright.max():.0f}, largest step {step:.1f}")
+    sheet += [picture(views[int(i)]).astype(int) for i in (bright.argmin(), bright.argmax())]
+    tell(DeliveryState.DOCKED)
+
+    # The bay
+    before, again = senses(), senses()          # twice, to know how much noise alone changes
+    orders = {"bottles and towels": dict(water_still=2, water_sparkling=1, towel_bath=1, slippers=1, tea_box=1),
+              "small things": dict(kit_dental=1, kit_shaving=1, soap_shampoo=1, towel_hand=2, tea_box=1), "six bottles": dict(water_still=4, water_sparkling=2)}
+    full = {}
+    for what, order in orders.items():
+        asked = bot.now
+        load(**order)
+        while (np.abs(picture(bot.wait_for("/check/left", 1)[0]).astype(int) - empty["left"]).max(2) > 25).sum() < 1000 and bot.now < asked + 5:
+            pass
+        took = bot.now - asked
+        full[what] = {n: look(n) for n in sides}
+        changed = {n: int((np.abs(full[what][n] - empty[n]).max(2) > 25).sum()) for n in sides}
+        rep.line(f"in the bay: {what}", took < 2 and max(changed.values()) > 5000, f"after {took:.2f} s, {changed['left']} and {changed['right']} pixels from left and right")
+        sheet += list(full[what].values())
+    what = "bottles and towels"
+    load(**orders[what])
+    after = senses()
+    found = []
+    for one, two in ((again, before), (after, before)):
+        scan, lens, depth = (np.abs(a - b) for a, b in zip(one, two))
+        found.append((float(scan.max()), int((lens.max(2) > 3).sum()), float(depth.max())))
+    noise, load_ = found
+    rep.line("no sensor notices the load", load_[0] < 1.5 * noise[0] and load_[1] < 1.5 * noise[1] + 20 and load_[2] < 1.5 * noise[2],
+             "empty to empty, then empty to loaded: LiDAR {:.0f}, {:.0f} mm; pixels {}, {}; depth {:.0f}, {:.0f} mm".format(
+                 *(v * f for i, f in enumerate((1000, 1, 1000)) for v in (noise[i], load_[i]))))
+
+    # Driving with and without it
+    ends = []
+    for order in ({}, orders[what]):
+        load(**order)
+        bot.place(12.0, 0.0, 0.0)
+        x0, y0, yaw0 = bot.truth()
+        end = bot.now + 2.5
+        while bot.now < end:
+            bot.drive(0.5, 0.4)
+            bot.wait(0.02)
+        bot.drive(0, 0)
+        bot.wait(1.5)
+        x, y, yaw = bot.truth()
+        ends.append((x - x0, y - y0, turn(yaw - yaw0)))
+    off = math.hypot(ends[0][0] - ends[1][0], ends[0][1] - ends[1][1])
+    rep.line("drives the same empty and loaded", off < 0.02 and not bot.log["/ground_truth/contacts"],
+             f"ends {1000 * off:.1f} mm apart after a {ends[0][0]:.2f} m curve, {len(bot.log['/ground_truth/contacts'])} contacts")
+    bot.place(STOP["x"], STOP["y"], STOP["yaw"])
+    moved = {n: int((np.abs(look(n) - full[what][n]).max(2) > 25).sum()) for n in sides}
+    rep.line("the load travels with it", max(moved.values()) < 1500, f"{moved['left']} and {moved['right']} pixels differ back at the door")
+
+    tell(DeliveryState.TRAVELLING)
+    start, began = bot.now, time.monotonic()
+    bot.wait(10)
+    rep.note("real-time factor, pulsing, loaded, all cameras on", f"{(bot.now - start) / (time.monotonic() - began):.3f}")
+    tell(DeliveryState.DOCKED)
+    load()
+    left = {n: int((np.abs(look(n) - empty[n]).max(2) > 25).sum()) for n in sides}
+    rep.line("gone when collected", max(left.values()) < 300, f"{left['left']} and {left['right']} pixels differ from the empty bay")
+    small = [v[60:940:2, 100:1100:2].astype("u1") for v in sheet]
+    rows = [np.concatenate(small[i:i + 4], 1) for i in range(0, len(small), 4)]
+    Picture.fromarray(np.concatenate(rows, 0)).save(args.out / "display.png")
+    bridge.send_signal(signal.SIGINT)
+
+
 CHECKS = {"drive": (check_drive, "1.7 0 0"), "topics": (check_topics, "12 0 0"), "sensors": (check_sensors, "12 0 0"),
-          "rest": (check_rest, ""), "limits": (check_limits, ""), "scene": (check_scene, "12 0 0")}
+          "rest": (check_rest, ""), "limits": (check_limits, ""), "scene": (check_scene, "12 0 0"),
+          "display": (check_display, f"{STOP['x']} {STOP['y']} {math.degrees(STOP['yaw'])}")}
 
 
 def main():

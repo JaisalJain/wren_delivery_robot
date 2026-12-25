@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Shows on Wren in Gazebo what the delivery service says: the state on the light band, the order in the bay.
+
+Listens to /delivery/state and /delivery/cargo. The plugin src/display.cpp in Wren's model does the drawing.
+"""
+import rclpy
+from gz.msgs10.boolean_pb2 import Boolean
+from gz.msgs10.stringmsg_pb2 import StringMsg
+from gz.transport13 import Node as GzNode
+from hotel_description import NAME
+from hotel_gazebo.bay import SIZE, bay_sdf
+from hotel_interfaces.msg import Cargo, DeliveryState
+from rclpy.clock import Clock, ClockType
+from rclpy.node import Node
+from rclpy.qos import DurabilityPolicy, QoSProfile
+
+# Red, green, blue, then seconds for one pulse (0: steady) and the lowest brightness in it
+RESTING = "0.42 0.34 0.24 0 1"
+TRAVELLING = "0.46 0.37 0.26 3.2 0.25"
+ARRIVED = "0.03 0.42 0.12 0 1"
+NEEDS_HELP = "0.62 0.22 0.0 0 1"
+BAND = {DeliveryState.UNDOCKING: TRAVELLING, DeliveryState.TRAVELLING: TRAVELLING, DeliveryState.VERIFYING: TRAVELLING,
+        DeliveryState.RETURNING: TRAVELLING, DeliveryState.DOCKING: TRAVELLING, DeliveryState.WAITING_FOR_PICKUP: ARRIVED,
+        DeliveryState.NEEDS_HELP: NEEDS_HELP}
+
+
+class Display(Node):
+    def __init__(self):
+        super().__init__("display")
+        self.gz = GzNode()
+        self.wanted = {"band": RESTING, "bay": bay_sdf({})}
+        self.shown = {}
+        latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL)
+        self.create_subscription(DeliveryState, "/delivery/state", self.on_state, latched)
+        self.create_subscription(Cargo, "/delivery/cargo", self.on_cargo, latched)
+        self.create_timer(1.0, self.show, clock=Clock(clock_type=ClockType.STEADY_TIME))      # until Gazebo has taken it
+
+    def on_state(self, msg):
+        self.wanted["band"] = BAND.get(msg.state, RESTING)
+        self.show()
+
+    def on_cargo(self, msg):
+        items = {}
+        for item in msg.items:
+            if item.id in SIZE:
+                items[item.id] = items.get(item.id, 0) + item.count
+            else:
+                self.get_logger().warning(f"{item.id} has no size in bay.py, so it is not shown")
+        try:
+            self.wanted["bay"] = bay_sdf(items)
+        except ValueError as problem:
+            self.get_logger().error(f"the order is not shown: {problem}")
+        self.show()
+
+    def show(self):
+        for part, text in self.wanted.items():
+            if self.shown.get(part) != text:
+                done, answer = self.gz.request(f"/model/{NAME}/{part}", StringMsg(data=text), StringMsg, Boolean, 1000)
+                if done and answer.data:
+                    self.shown[part] = text
+
+
+def main():
+    rclpy.init()
+    try:
+        rclpy.spin(Display())
+    except (KeyboardInterrupt, rclpy.executors.ExternalShutdownException):
+        pass
+
+
+if __name__ == "__main__":
+    main()

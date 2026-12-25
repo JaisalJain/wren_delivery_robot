@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Proves that Wren's LiDAR and cameras see no part of Wren, nor of what lies in its bay.
+
+    ros2 run hotel_gazebo check_exterior OUTPUT_FOLDER [--manifest assets/world/world.json]
+
+Starts Gazebo twice with Wren in front of room 103 in the plain world, once with its exterior and a full bay, and once bare. Noise is off, so
+each picture, distance and ray must be the same both times. A camera beside Wren must show a difference, or the exterior was missing.
+--manifest takes the exterior from a hotel's world.json instead of assets/robot.
+"""
+import argparse
+import json
+import math
+import os
+import re
+import signal
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import numpy as np
+from gz.msgs10.image_pb2 import Image
+from gz.msgs10.laserscan_pb2 import LaserScan
+from gz.transport13 import Node
+from hotel_description import sdf
+from hotel_description.looks import hotel_exterior, plain_exterior
+from hotel_gazebo.bay import bay_visuals
+from hotel_gazebo.world import onlooker
+from hotel_layout import ROOT, layout
+from PIL import Image as Picture
+
+TOPICS = {"camera": ("/camera/image_raw", Image), "depth": ("/depth/image", Image), "lidar": ("/scan", LaserScan),
+          "front": ("/check/front", Image), "side": ("/check/side", Image)}
+
+
+def record(exterior, folder):
+    stop = layout()["rooms"][103]["stop"]
+    robot = re.sub(r"<noise.*?</noise>", "", sdf(exterior), flags=re.S)
+    robot = re.sub(r"<plugin.*?</plugin>", "", robot, flags=re.S)
+    robot = robot[robot.index("<model"):robot.rindex("</sdf>")].replace(
+        ">", f'><static>true</static><pose>{stop["x"]} {stop["y"]} 0 0 0 {stop["yaw"]}</pose>', 1)
+    world = (ROOT / "generated" / "plain_world.sdf").read_text().replace(
+        "</world>", robot + onlooker("front", stop, 1.2, 0.75, 0.95, 0.30) + onlooker("side", stop, -0.35, 1.35, 0.55, 0.30) + "</world>")
+    path = folder / ("with.sdf" if exterior else "without.sdf")
+    path.write_text(world)
+    got, ready = {}, threading.Event()
+
+    def keep(name):
+        def callback(msg):
+            got.setdefault(name, []).append(msg)
+            if len(got) == len(TOPICS) and all(len(v) > 3 for v in got.values()):
+                ready.set()
+        return callback
+    node = Node()
+    for name, (topic, kind) in TOPICS.items():
+        node.subscribe(kind, topic, keep(name))
+    gazebo = subprocess.Popen(["gz", "sim", "-s", "-r", "--headless-rendering", str(path)], start_new_session=True)
+    seen = ready.wait(150)
+    for stop_with in (signal.SIGINT, signal.SIGKILL):
+        try:
+            os.killpg(gazebo.pid, stop_with)
+            gazebo.wait(8)
+            break
+        except (subprocess.TimeoutExpired, ProcessLookupError):
+            pass
+    path.unlink()
+    if not seen:
+        raise RuntimeError(f"Gazebo sent only {({k: len(v) for k, v in got.items()})}")
+    last = {k: v[-1] for k, v in got.items()}
+    out = {k: np.frombuffer(last[k].data, "u1").reshape(last[k].height, last[k].width, 3).astype(int) for k in ("camera", "front", "side")}
+    out["depth"] = np.nan_to_num(np.frombuffer(last["depth"].data, "f4").reshape(last["depth"].height, -1), posinf=9, neginf=0)
+    out["lidar"] = np.nan_to_num(np.array(last["lidar"].ranges), posinf=99, neginf=0)
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("folder", type=Path)
+    ap.add_argument("--manifest")
+    args = ap.parse_args()
+    args.folder.mkdir(parents=True, exist_ok=True)
+    looks = hotel_exterior(args.manifest) if args.manifest else plain_exterior()
+    looks["base_link"] += bay_visuals({"water_still": 2, "water_sparkling": 1, "towel_bath": 2, "slippers": 1})
+    have, bare = record(looks, args.folder), record({}, args.folder)
+    for name in ("camera", "front", "side"):
+        Picture.fromarray(have[name].astype("u1")).save(args.folder / f"exterior_{name}.png")
+    changed = {"camera": np.abs(have["camera"] - bare["camera"]).max(2) > 2, "depth": np.abs(have["depth"] - bare["depth"]) > 0.005,
+               "lidar": np.abs(have["lidar"] - bare["lidar"]) > 0.005, **{k: np.abs(have[k] - bare[k]).max(2) > 8 for k in ("front", "side")}}
+    result = {k: {"values": int(v.size), "changed_by_exterior": int(v.sum())} for k, v in changed.items()}
+    result["nearest_m"] = {k: round(float(have[k].min()), 3) for k in ("depth", "lidar")}
+    (args.folder / "exterior.json").write_text(json.dumps(result, indent=1) + "\n")
+    good = not any(changed[k].any() for k in ("camera", "depth", "lidar"))
+    shown = all(changed[k].mean() > 0.1 for k in ("front", "side"))
+    for k, v in changed.items():
+        print(f"{k:7} {int(v.sum()):8} of {v.size:8} values differ with the exterior on")
+    print("ok: the sensors see no part of Wren" if good and shown else "FAIL: " + ("a sensor sees Wren" if shown else "the exterior did not appear"))
+    return 0 if good and shown else 1
+
+
+if __name__ == "__main__":
+    code = main()
+    sys.stdout.flush()
+    os._exit(code)

@@ -18,6 +18,7 @@ import time
 from geometry_msgs.msg import PoseStamped
 from gz.msgs10.boolean_pb2 import Boolean
 from hotel_description import NAME
+from hotel_description.looks import plain_material
 from rclpy.callback_groups import MutuallyExclusiveCallbackGroup
 from tf2_msgs.msg import TFMessage
 
@@ -32,10 +33,10 @@ SIZES = {
     "box": (0.40, 0.40, 0.80),
     "card": (0.004, 0.30, 0.30),
 }
-COLOURS = {"suitcase": "0.20 0.26 0.30", "low_box": "0.62 0.47 0.31", "trolley": "0.58 0.46 0.26",
-           "barrier": "0.55 0.16 0.12", "box": "0.62 0.47 0.31", "card": "0.93 0.91 0.86"}
+COLOURS = {"suitcase": (0.20, 0.26, 0.30), "low_box": (0.62, 0.47, 0.31), "trolley": (0.58, 0.46, 0.26),
+           "barrier": (0.55, 0.16, 0.12), "box": (0.62, 0.47, 0.31), "card": (0.93, 0.91, 0.86)}
 LINK = "thing"         # by this name of their only link, things are told from the rest of the world
-PERSON_RADIUS, PERSON_HEIGHT, PERSON_COLOUR = 0.25, 1.70, "0.25 0.30 0.36"
+PERSON_RADIUS, PERSON_HEIGHT, PERSON_COLOUR = 0.25, 1.70, (0.25, 0.30, 0.36)
 
 
 def _seconds(stamp):
@@ -93,8 +94,7 @@ class Scene:
         self.world.add(name, f'''<sdf version="1.9"><model name="{name}"><static>true</static>
             <link name="{LINK}"><pose>0 0 {height / 2} 0 0 0</pose>
             <collision name="collision"><geometry>{shape}</geometry></collision>
-            <visual name="visual"><geometry>{shape}</geometry><material><ambient>{colour} 1</ambient><diffuse>{colour} 1</diffuse>
-            <specular>0.1 0.1 0.1 1</specular></material></visual></link>
+            <visual name="visual"><geometry>{shape}</geometry>{plain_material(colour)}</visual></link>
             <plugin filename="hotel_thing" name="hotel_gazebo::Thing">{plugin}</plugin></model></sdf>''', x, y, z, yaw)
         self._until(lambda: name in self._things, f"{name} did not appear")
 

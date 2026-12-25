@@ -9,6 +9,7 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_prefix, get_package_share_directory
 from hotel_description import NAME, sdf, urdf
+from hotel_description.looks import exterior_for
 from hotel_layout import ROOT, layout
 from launch import LaunchDescription
 from launch.actions import AppendEnvironmentVariable, DeclareLaunchArgument, IncludeLaunchDescription, OpaqueFunction
@@ -41,9 +42,10 @@ def start(context):
         Node(package="robot_state_publisher", executable="robot_state_publisher", output="screen",
              parameters=[{"robot_description": urdf()}]),
         Node(package="ros_gz_sim", executable="create", output="screen",
-             arguments=["-name", NAME, "-string", sdf(), "-x", str(x), "-y", str(y), "-z", "0", "-Y", str(yaw)]),
+             arguments=["-name", NAME, "-string", sdf(exterior_for(world)), "-x", str(x), "-y", str(y), "-z", "0", "-Y", str(yaw)]),
         Node(package="hotel_gazebo", executable="base_driver", output="screen", parameters=[{"model": NAME}]),
         Node(package="hotel_gazebo", executable="battery", output="screen"),
+        Node(package="hotel_gazebo", executable="display", output="screen"),
         bridge("bridge", "bridge.yaml"),
         bridge("bridge_camera", "bridge_camera.yaml",
                additional_env={"FASTRTPS_DEFAULT_PROFILES_FILE": str(here / "config" / "large_messages.xml"),
