@@ -5,7 +5,7 @@ import { useSize, useTick } from '../hooks.ts';
 import { useLive } from '../live.ts';
 import { project } from '../plan/geometry.ts';
 import { Plan } from '../plan/Plan.tsx';
-import { AskFirst, TextButton } from '../ui.tsx';
+import { AskFirst, RestAfter, TextButton } from '../ui.tsx';
 import { briefly, capital, tellStaff, waited } from '../words.ts';
 import { Passcode } from './Passcode.tsx';
 import { Slip } from './Slip.tsx';
@@ -85,7 +85,10 @@ function Desk({ menu, map, onSignedOut }: { menu: Menu; map: HotelMap; onSignedO
         <Slip menu={menu} robot={robot} loading={loading} waiting={waiting} back={back} lost={lost} problem={problem}
           onOrder={change} onRetry={() => act(staffCalls.retryDocking)} />
         <Floor map={map} menu={menu} state={state} lost={lost} />
-        <Queue waiting={waiting} back={back} lost={lost} onOrder={change} />
+        {/* A row that goes lets the next one move up under the finger. Upright, another slip above moves the whole list. */}
+        <RestAfter about={[needsHelp ? 'help' : loading?.id, ...[...waiting, ...back].map((o) => `${o.id} ${o.status}`)].join()}>
+          <Queue waiting={waiting} back={back} lost={lost} onOrder={change} />
+        </RestAfter>
       </main>
     </div>
   );

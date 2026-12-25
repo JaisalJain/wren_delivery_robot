@@ -1,7 +1,7 @@
 // The slip on the counter: the next thing for a person to do, and the one button that says it is done.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Menu, Order, OrderAction, StaffRobot } from '../api.ts';
-import { AskFirst, Items, MainButton } from '../ui.tsx';
+import { AskFirst, Items, MainButton, RestAfter } from '../ui.tsx';
 import { timeLeft } from '../words.ts';
 import { tagged } from './tagged.ts';
 
@@ -35,6 +35,10 @@ export function Slip({ menu, robot, loading, waiting, back, lost, problem, onOrd
   const next = waiting[0];
   const alarm = robot.state === 'NEEDS_HELP';
   const coming = robot.state === 'RETURNING' || robot.state === 'DOCKING';
+
+  const what = alarm ? 'help' : loading ? loading.id : (byHand ?? uncollected ?? next)?.id ?? 'none';
+  const job = loading ? 'to load' : byHand || uncollected ? 'came back' : '';
+  useEffect(() => setBusy(false), [what]);
 
   let slip;
   if (alarm) {
@@ -96,9 +100,8 @@ export function Slip({ menu, robot, loading, waiting, back, lost, problem, onOrd
       </>
     );
   }
-  const what = alarm ? 'help' : loading ? loading.id : (byHand ?? uncollected ?? next)?.id ?? 'none';
-  useEffect(() => setBusy(false), [what]);
-  return <section class={`slip${alarm ? ' slip-alarm' : ''}${what === 'none' ? ' slip-none' : ''}`} key={what} aria-live="polite" {...(loading && !alarm ? tagged(loading) : {})}>{slip}</section>;
+  // The next slip has its button in the same place, so the second tap of two would press it unread.
+  return <section class={`slip${alarm ? ' slip-alarm' : ''}${what === 'none' ? ' slip-none' : ''}`} key={what} aria-live="polite" {...(loading && !alarm ? tagged(loading) : {})}><RestAfter about={`${what} ${job}`}>{slip}</RestAfter></section>;
 }
 
 function Foot({ problem, lost, children }: { problem: string; lost: boolean; children?: preact.ComponentChildren }) {

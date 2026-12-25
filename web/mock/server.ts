@@ -3,7 +3,8 @@
 //   npm run build && npm run mock        then open http://localhost:8090/room/105?key=demo  and  /staff (passcode 246810)
 //
 // It answers the same calls as the real gateway and drives a pretend Wren through whole deliveries. Tests can freeze it in
-// any state with POST /mock/scene, or cut the line with POST /mock/cut {"seconds": 5}.
+// any state with POST /mock/scene, or cut the line with POST /mock/cut {"seconds": 5}. With "silent": true whatever is asked in that
+// time is swallowed: no answer and no refusal, not even afterwards.
 //   PORT   default 8090        SPEED   how much faster than life, default 4
 import { execFileSync } from 'node:child_process';
 import { createReadStream, existsSync } from 'node:fs';
@@ -54,6 +55,7 @@ const fresh = (): World => ({ orders: [], robot: atDock(), distance: null, eta: 
 let world = fresh();
 let serial = 0;
 let cutUntil = 0;
+let silent = false;
 let refuseNext: { status: number; error: string; message: string } | null = null;
 let wrongTries = 0;
 let lockedUntil = 0;
@@ -137,7 +139,8 @@ function step(dt: number) {
 // ------------------------------------------------------------------ what each side may see
 
 const guestView = (room: number) => {
-  const order = world.orders.filter((o) => o.room === room).at(-1) ?? null;
+  const last = world.orders.filter((o) => o.room === room).at(-1) ?? null;
+  const order = last && Date.now() - (cleared.get(last.id) ?? Infinity) < 600_000 / speed || !cleared.has(last?.id ?? '') ? last : null;
   const { x, y, yaw, state } = world.robot;
   const mine = !!order && order.open && world.robot.order_id === order.id;
   return {
@@ -146,7 +149,8 @@ const guestView = (room: number) => {
   };
 };
 const staffOrders = () => world.orders.filter((o) => o.open || (KEPT.includes(o.status) && !cleared.has(o.id)));
-const cleared = new Set<string>();
+/** When staff cleared an order. The room sees it for ten minutes more. */
+const cleared = new Map<string, number>();
 const staffView = () => ({
   type: 'state', orders: staffOrders(),
   robot: { ...world.robot, distance_remaining: world.distance, eta_s: world.eta, pickup_seconds_left: world.pickup },
@@ -184,7 +188,7 @@ function changeOrder(reply: ServerResponse, order: Order | undefined, action: st
     order.status = 'delivered';
     enter('RETURNING');
   } else if (action === 'clear' && KEPT.includes(order.status)) {
-    cleared.add(order.id);
+    cleared.set(order.id, Date.now());
   } else {
     return refuse(reply, 409, 'not_allowed_now', action === 'cancel'
       ? `${menu.robot_name} has already left with this order, so it can no longer be cancelled.`
@@ -216,11 +220,13 @@ const server = createServer(async (request, reply) => {
     return say(reply, 200, {});
   }
   if (path === '/mock/cut' && posting) {
-    cutUntil = Date.now() + (await read(request)).seconds * 1000;
+    const cut = await read(request);
+    cutUntil = Date.now() + cut.seconds * 1000;
+    silent = !!cut.silent;
     for (const client of [...guests.keys(), ...staff]) client.terminate();
     return say(reply, 200, {});
   }
-  if (Date.now() < cutUntil) return request.socket.destroy();
+  if (Date.now() < cutUntil) return silent ? undefined : request.socket.destroy();
 
   if (path === '/api/menu' || path === '/api/map') {
     if (!signedIn(request) && !knownRoom(request.headers['x-room'], request.headers['x-room-key'])) return refuse(reply, 403, 'bad_key', 'This page belongs to another room.');
@@ -285,7 +291,7 @@ const staff = new Set<WebSocket>();
 const sockets = new WebSocketServer({ noServer: true });
 
 server.on('upgrade', (request, socket, head) => {
-  if (Date.now() < cutUntil) return socket.destroy();
+  if (Date.now() < cutUntil) return silent ? undefined : socket.destroy();
   const url = new URL(request.url ?? '/', 'http://hotel');
   sockets.handleUpgrade(request, socket, head, (client) => {
     if (url.pathname === '/ws/staff') {

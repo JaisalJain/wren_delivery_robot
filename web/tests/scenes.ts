@@ -73,6 +73,10 @@ export const shots: Shot[] = [
     ...arrived('guest-arrived-lost', 105, SMALL, AT_105, 80),
     act: async (page, mock) => { await mock.cut(20); await page.getByText('lost touch').waitFor(); },
   },
+  {
+    ...arrived('guest-arrived-lost-and-over', 105, SMALL, AT_105, 4),
+    act: async (page, mock) => { await mock.cut(20); await page.getByText('may have left').waitFor(); },
+  },
   { name: 'guest-bad-key', key: 'wrong', scene: () => ({}) },
 
   { name: 'staff-passcode', staff: true, key: 'none', scene: () => ({}) },

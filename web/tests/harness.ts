@@ -34,7 +34,7 @@ export async function startMock(speed = 4) {
     base,
     room: (number: number, key = 'demo') => `${base}/room/${number}?key=${key}`,
     scene: (scene: Scene) => tell('/mock/scene', scene),
-    cut: (seconds: number) => tell('/mock/cut', { seconds }),
+    cut: (seconds: number, silent = false) => tell('/mock/cut', { seconds, silent }),
     stop: () => mock.kill(),
   };
 }

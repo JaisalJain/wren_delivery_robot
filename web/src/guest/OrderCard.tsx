@@ -1,7 +1,7 @@
 // The breakfast card: a square before every line, and a number written in it for each touch.
-import { useRef, useState } from 'preact/hooks';
+import { useContext, useRef, useState } from 'preact/hooks';
 import { Refusal, type Menu, type MenuItem, type OrderItem } from '../api.ts';
-import { MainButton } from '../ui.tsx';
+import { MainButton, Resting } from '../ui.tsx';
 import { capital, countOf, inWords } from '../words.ts';
 
 interface Props {
@@ -21,11 +21,13 @@ export function OrderCard({ menu, room, start, lost, onSend }: Props) {
   /** Two quick taps come before the page has redrawn, so the state alone would let both through. */
   const sending = useRef(false);
   const [hurried, setHurried] = useState(false);
+  const resting = useContext(Resting);
 
   const total = Object.values(counts).reduce((sum, n) => sum + n, 0);
   const full = total >= menu.max_items_per_order;
 
   const change = (item: MenuItem, by: 1 | -1) => {
+    if (resting) return;
     const now = counts[item.id] ?? 0;
     setProblem('');
     setHurried(false);
@@ -63,7 +65,7 @@ export function OrderCard({ menu, room, start, lost, onSend }: Props) {
           const most = enough === item.id;
           return (
             <li key={item.id} class={`line${count ? ' chosen' : ''}${full && !count ? ' resting' : ''}`}>
-              <button type="button" class="line-add" data-testid={`item-${item.id}`} onClick={() => change(item, 1)}
+              <button type="button" class="line-add" data-testid={`item-${item.id}`} onClick={() => change(item, 1)} aria-disabled={resting || undefined}
                 aria-label={`${item.name}, ${item.detail}. ${count ? `${count} chosen. ` : ''}Add one`}>
                 <span class="square">{count > 0 && <span key={count} class="ink">{count}</span>}</span>
                 <span class="line-name">{item.name}</span>

@@ -4,7 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { Menu, Order } from '../api.ts';
 import { ring } from '../chime.ts';
 import { useSize } from '../hooks.ts';
-import { Items, MainButton } from '../ui.tsx';
+import { Items, MainButton, RestAfter } from '../ui.tsx';
 import { clock, minutes } from '../words.ts';
 
 const REMIND_AT_S = 30;
@@ -27,6 +27,9 @@ export function Arrival({ menu, order, secondsLeft, lost, door, onCollected }: P
   const [taken, setTaken] = useState(false);
   const reminded = useRef(left <= REMIND_AT_S);
   const wren = menu.robot_name;
+  /** The time is up and the line is down. Wren has probably gone, but nobody could say so. */
+  const over = lost && left === 0;
+  useEffect(() => { document.title = over ? menu.hotel_name : `${wren} is at your door`; }, [over]);
 
   // Open out from the guest's own door on the plan.
   useLayoutEffect(() => {
@@ -66,10 +69,14 @@ export function Arrival({ menu, order, secondsLeft, lost, door, onCollected }: P
           <rect class="edge-left" x={INSET} y={INSET} width={w} height={h} pathLength={1} style={{ strokeDasharray: `${share} 1` }} />
         </svg>
       )}
-      <div role="alert"><h1 ref={title} tabIndex={-1} data-testid="status-line">{wren} is at your door.</h1></div>
+      <div role="alert"><h1 ref={title} tabIndex={-1} data-testid="status-line">{over ? `${wren} may have left.` : `${wren} is at your door.`}</h1></div>
       <div class="arrival-foot">
         <div class="shelf">
-          <p>Your things are on its shelf. Take them, then tap Got it.</p>
+          <p>
+            {!over ? 'Your things are on its shelf. Take them, then tap Got it.'
+              : taken ? 'Thank you. This page tells the desk as soon as it is connected again.'
+              : `The time is up. If you have not taken these, ${wren} is bringing them back to the desk.`}
+          </p>
           <Items items={order.items} />
         </div>
         <div class="leaving">
@@ -77,10 +84,14 @@ export function Arrival({ menu, order, secondsLeft, lost, door, onCollected }: P
             {[...clock(left)].map((sign, i) => <span key={i} class={sign === ':' ? 'colon' : 'digit'}>{sign}</span>)}
           </p>
           <p class="leaving-note" data-testid={lost ? 'connection-lost' : undefined}>
-            {lost ? 'This page has lost touch with the desk. Take your things as usual.'
+            {over ? 'This page has lost touch with the desk. It is reconnecting by itself.'
+              : lost ? 'This page has lost touch with the desk. Take your things as usual.'
               : `${wren} waits ${minutes(menu.pickup_timeout_s)}, then takes your order back.`}
           </p>
-          <MainButton id="collected" onGreen onClick={() => setTaken(true)} busy={taken}>{taken ? 'Thank you' : 'Got it'}</MainButton>
+          {/* This page opens by itself, so the first tap on it may have been meant for the plan. */}
+          <RestAfter about={over ? 'over' : 'here'}>
+            <MainButton id="collected" onGreen ready={!over} onClick={() => setTaken(true)} busy={taken}>{taken ? 'Thank you' : 'Got it'}</MainButton>
+          </RestAfter>
         </div>
       </div>
     </main>

@@ -2,13 +2,17 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import '../styles/guest.css';
 import { guestCalls, Refusal, type GuestState, type HotelMap, type Menu, type Order } from '../api.ts';
+import { useRest, useTick } from '../hooks.ts';
 import { useLive } from '../live.ts';
+import { Resting } from '../ui.tsx';
 import { Arrival } from './Arrival.tsx';
 import { LiveView } from './LiveView.tsx';
 import { OrderCard } from './OrderCard.tsx';
 
 /** How long the page keeps showing how an order ended before the card comes back by itself. */
 const KEEP_MS = { delivered: 3 * 60_000, cancelled: 60_000 } as Partial<Record<Order['status'], number>>;
+/** The gateway takes an order away ten minutes after it is over. With the line down it cannot, so the page does the same by itself. */
+const UNHEARD_MS = 10 * 60_000;
 const SEEN = 'solenne.ended';
 
 /** When this iPad first saw that an order had ended, or that the guest has read it. Survives a reload. */
@@ -73,6 +77,9 @@ function InRoom({ room, calls, hotel, state, lost, restored }: InRoomProps) {
   const [again, setAgain] = useState<Order | null>(null);
   const [justSent, setJustSent] = useState(false);
   const [, redraw] = useState(0);
+  useTick(15_000); // while the line is down nothing else makes this page look at the clock
+  const heard = useRef(Date.now());
+  if (!lost) heard.current = Date.now();
   const door = useRef<SVGPathElement>(null);
 
   const ahead = answered && state.order?.id !== answered.order.id && Date.now() - answered.at < 3000;
@@ -83,7 +90,7 @@ function InRoom({ room, calls, hotel, state, lost, restored }: InRoomProps) {
   if (order && !order.open) {
     const keep = KEEP_MS[order.status] ?? Infinity;
     const since = endedAt(order);
-    ended = since === 0 || Date.now() - since > keep;
+    ended = since === 0 || Date.now() - since > keep || Date.now() - heard.current > UNHEARD_MS;
   }
 
   const send = async (items: { id: string; count: number }[]) => {
@@ -108,6 +115,8 @@ function InRoom({ room, calls, hotel, state, lost, restored }: InRoomProps) {
 
   const arrived = order?.status === 'arrived';
   const showCard = !order || ended;
+  // Cancel order must not take the second tap on Send order, nor the card the second tap on Order something else.
+  const resting = useRest(showCard ? 'card' : `${order.id} ${order.open ? 'open' : order.status}`, false);
   useEffect(() => { document.title = arrived ? `${menu.robot_name} is at your door` : menu.hotel_name; }, [arrived]);
 
   // The plan stays underneath for a moment while the green opens over it.
@@ -122,10 +131,12 @@ function InRoom({ room, calls, hotel, state, lost, restored }: InRoomProps) {
     <>
       {!covered && (
         <Sheet room={room} name={menu.hotel_name} notice={restored ? 'Connected again' : ''} hidden={arrived}>
-          {showCard
-            ? <OrderCard key={again?.id ?? 'new'} menu={menu} room={room} start={again?.items ?? []} lost={lost} onSend={send} />
-            : <LiveView key={order.id} map={map} menu={menu} room={Number(room)} order={order} state={state} lost={lost}
-                drawIn={justSent} doorRef={door} covered={arrived} onCancel={() => calls.cancel(order.id)} onClose={close} />}
+          <Resting.Provider value={resting}>
+            {showCard
+              ? <OrderCard key={again?.id ?? 'new'} menu={menu} room={room} start={again?.items ?? []} lost={lost} onSend={send} />
+              : <LiveView key={order.id} map={map} menu={menu} room={Number(room)} order={order} state={state} lost={lost}
+                  drawIn={justSent} doorRef={door} covered={arrived} onCancel={() => calls.cancel(order.id)} onClose={close} />}
+          </Resting.Provider>
         </Sheet>
       )}
       {arrived && (

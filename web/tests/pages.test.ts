@@ -293,10 +293,202 @@ check('three clicks in the same moment send one order, and Wren once', 4, async 
   const staff = await openPage(browser, mock.base, LAPTOP);
   staff.page.on('request', (r) => { if (r.url().endsWith('/loaded')) sent.push('loaded'); });
   await signIn(staff.page, mock.base);
-  await staff.page.getByTestId('loaded').waitFor();
+  await ready(staff.page, id('loaded'));
   await staff.page.evaluate(hammer('loaded'));
   await page.getByTestId('time-left').waitFor();
   assert.deepEqual(sent.slice(1), ['loaded']);
   await context.close();
   await staff.context.close();
+});
+
+// ---------------------------------------------------------------- taps meant for what was there before
+
+/** Everything the page sends, as "clear scene-3". */
+const listenForPosts = (page: Page) => {
+  const sent: string[] = [];
+  page.on('request', (r) => { if (r.method() === 'POST') sent.push(new URL(r.url()).pathname.split('/').slice(-2).reverse().join(' ')); });
+  return sent;
+};
+/** A finger does not wait until a button is ready, so this one does not either. */
+async function touch(page: Page, selector: string) {
+  const box = await page.locator(selector).first().boundingBox();
+  if (box) await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+}
+const ready = (page: Page, selector: string) => page.locator(`${selector}:not([aria-disabled=true])`).first().waitFor();
+const MAIN = '.main-button';
+const looks = async (page: Page) => {
+  const seen = await page.locator(MAIN).evaluate((button) => {
+    const { color, backgroundColor, boxShadow, opacity, visibility, filter } = getComputedStyle(button);
+    return [color, backgroundColor, boxShadow, opacity, visibility, filter].join(' ');
+  });
+  assert.match(seen, /rgb.*visible/);
+  return seen;
+};
+const id = (name: string) => `[data-testid=${name}]`;
+
+check('staff: the second tap of two never presses the next slip’s button', 4, async (mock) => {
+  const { page, context } = await openPage(browser, mock.base, IPAD);
+  await signIn(page, mock.base);
+  const sent = listenForPosts(page);
+  const [first, second] = [order(107, 'needs_staff', { tea_box: 1 }), order(102, 'needs_staff', { slippers: 1 })];
+  const [came, load] = [order(107, 'not_collected', { tea_box: 1 }), order(103, 'being_prepared', { slippers: 2 })];
+  const scenes = [
+    { name: 'two orders came back', scene: { orders: [first, second] }, once: [`clear ${first.id}`], next: `clear ${second.id}` },
+    {
+      name: 'one to load, one came back', once: [`loaded ${load.id}`], next: `clear ${came.id}`,
+      scene: { orders: [came, load], robot: { state: 'WAITING_FOR_LOAD' as const, room: 103, order_id: load.id } },
+    },
+    {
+      name: 'Wren stands at its dock and needs help', once: ['retry_docking robot'], next: `clear ${first.id}`,
+      scene: { orders: [first], robot: { state: 'NEEDS_HELP' as const, detail: 'Wren cannot leave its dock.' } },
+    },
+  ];
+  for (const { name, scene, once, next } of scenes) {
+    for (const gap of [60, 150, 300, 500]) {
+      await mock.scene({});
+      await page.getByText('Nothing to load.').waitFor();
+      await mock.scene(scene);
+      await ready(page, MAIN);
+      const before = await page.locator('.slip').innerText();
+      sent.length = 0;
+      await touch(page, MAIN);
+      await page.waitForTimeout(gap);
+      const resting = await looks(page);
+      await touch(page, MAIN);
+      await page.waitForTimeout(150);
+      assert.deepEqual(sent, once, `${name}, ${gap} ms between the taps`);
+      assert.notEqual(await page.locator('.slip').innerText(), before, 'another slip lies there now');
+      await ready(page, MAIN);
+      assert.equal(await looks(page), resting, 'nothing flashes');
+      await touch(page, MAIN);
+      await page.waitForTimeout(150);
+      assert.deepEqual(sent, [...once, next], `${name}: a tap on what can be read now counts`);
+    }
+  }
+  await context.close();
+});
+
+check('staff: in the lists a row that moves up is not pressed by the tap before', 4, async (mock) => {
+  const { page, context } = await openPage(browser, mock.base, IPAD);
+  await signIn(page, mock.base);
+  const sent = listenForPosts(page);
+  const back = [order(107, 'not_collected', { tea_box: 1 }), order(102, 'not_collected', { slippers: 1 }), order(101, 'needs_staff', { slippers: 1 })];
+  const waits = order(106, 'received', { tea_box: 1 });
+  await mock.scene({ orders: [...back, waits] });
+  await ready(page, id('clear'));
+  await touch(page, id('clear'));
+  await page.getByRole('button', { name: 'Clear the order for room 107' }).waitFor({ state: 'detached' });
+  await touch(page, id('clear'));
+  await page.waitForTimeout(150);
+  assert.deepEqual(sent, [`clear ${back[0]!.id}`]);
+  await page.getByRole('button', { name: 'Clear the order for room 102' }).tap(); // this one waits until it is ready
+  await page.getByRole('button', { name: 'Clear the order for room 102' }).waitFor({ state: 'detached' });
+  assert.deepEqual(sent, [`clear ${back[0]!.id}`, `clear ${back[1]!.id}`]);
+  // The question before a cancellation has to be read, too.
+  await ready(page, id('cancel'));
+  await touch(page, id('cancel'));
+  await page.locator(id('cancel-yes')).waitFor();
+  await touch(page, id('cancel-yes'));
+  await page.waitForTimeout(150);
+  assert.equal(sent.length, 2);
+  await page.locator(id('cancel-yes')).tap();
+  await page.getByText('No orders are waiting.').waitFor();
+  assert.equal(sent[2], `cancel ${waits.id}`);
+  await context.close();
+});
+
+check('guest: two quick taps order once, cancel once, choose nothing, and never say Got it', 4, async (mock) => {
+  const { page, context } = await openPage(browser, mock.base, IPAD);
+  await mock.scene({});
+  const sent = listenForPosts(page);
+  await page.goto(mock.room(105));
+  await page.getByTestId('item-slippers').tap();
+  await touch(page, id('place-order'));
+  await page.locator(id('cancel-order')).waitFor();
+  await touch(page, id('cancel-order'));
+  await page.waitForTimeout(200);
+  assert.deepEqual(sent, ['orders api'], 'the order was not cancelled by the second tap');
+  await page.getByTestId('cancel-order').tap();
+  await page.locator(id('order-same-again')).waitFor();
+  await touch(page, id('order-same-again'));
+  await page.waitForTimeout(200);
+  assert.equal(await heading(page), 'Your order is cancelled.');
+  await page.getByTestId('order-again').tap();
+  await page.locator(id('item-slippers')).waitFor();
+  await touch(page, id('item-slippers'));
+  await page.waitForTimeout(200);
+  assert.equal(await page.locator('.chosen').count(), 0, 'nothing was chosen by the second tap');
+  await page.getByTestId('item-slippers').tap();
+  assert.equal(await page.locator('.chosen').count(), 1);
+  // Wren arrives just as the guest touches the plan.
+  const now = order(105, 'arrived', { water_still: 1 });
+  sent.length = 0;
+  await mock.scene({ orders: [now], robot: { x: 18.2, y: 0.1, state: 'WAITING_FOR_PICKUP', room: 105, order_id: now.id }, pickup: 90 });
+  await page.locator('.arrival').waitFor();
+  await touch(page, id('collected'));
+  await page.waitForTimeout(200);
+  assert.deepEqual(sent, []);
+  await page.getByTestId('collected').tap();
+  await page.getByText('With our compliments.').waitFor();
+  await context.close();
+});
+
+// ---------------------------------------------------------------- when the line is down
+
+check('the line is down when the time at the door ends: the page no longer says that Wren is there', 4, async (mock) => {
+  const { page, context } = await openPage(browser, mock.base, IPAD);
+  const now = order(105, 'arrived', { water_still: 1 });
+  const at = { x: 18.2, y: 0.1, room: 105, order_id: now.id };
+  await mock.scene({ orders: [now], robot: { ...at, state: 'WAITING_FOR_PICKUP' }, pickup: 5 });
+  await page.goto(mock.room(105));
+  await page.locator('.arrival').waitFor();
+  assert.equal(await page.title(), 'Wren is at your door');
+  await mock.cut(12);
+  await page.getByTestId('connection-lost').waitFor();
+  assert.equal(await heading(page), 'Wren is at your door.', 'there is still time');
+  assert.ok(await page.getByTestId('collected').isVisible());
+  await page.getByText('Wren may have left.').waitFor({ timeout: 6000 });
+  assert.doesNotMatch(await page.locator('body').innerText(), /at your door|Take your things|Got it/);
+  assert.doesNotMatch(await page.title(), /at your door/);
+  assert.equal(await page.getByTestId('collected').isVisible(), false);
+  assert.match(await page.getByTestId('connection-lost').innerText(), /reconnecting by itself/);
+  await mock.scene({ orders: [{ ...now, status: 'not_collected', open: false }], robot: { ...at, state: 'RETURNING' } });
+  await page.getByText('Wren took your order back.').waitFor({ timeout: 15_000 });
+  await context.close();
+});
+
+check('a connection that nobody answers is given up after five seconds', 4, async (mock) => {
+  const { page, context } = await openPage(browser, mock.base, IPAD);
+  const now = order(105, 'on_the_way', { water_still: 1 });
+  await mock.scene({ orders: [now], robot: { x: 12, y: 0, state: 'TRAVELLING', room: 105, order_id: now.id }, eta: 40 });
+  await page.goto(mock.room(105));
+  await page.getByText('Wren is on its way').waitFor();
+  const from = Date.now();
+  // Every attempt made in this time stays without an answer, also later. Long enough for one that starts after the page has said so.
+  await mock.cut(4.5, true);
+  await page.getByText('lost touch with the desk').waitFor();
+  await page.getByText('Connected again').waitFor({ timeout: 20_000 });
+  const took = (Date.now() - from) / 1000;
+  console.log(`  connected again ${took.toFixed(1)} s after the line went dead for 4.5 s`);
+  assert.ok(took < 10, `${took} s`);
+  await context.close();
+});
+
+check('with the line down for long, the last guest’s order goes from the page', 4, async (mock) => {
+  for (const status of ['needs_staff', 'delivered'] as const) {
+    const { page, context } = await openPage(browser, mock.base, IPAD);
+    await page.clock.install();
+    await mock.scene({ orders: [order(105, status, { tea_box: 1 })] });
+    await page.goto(mock.room(105));
+    await page.getByText('Tea selection').waitFor();
+    await mock.cut(60);
+    await page.clock.runFor(4000);
+    await page.getByText('lost touch').waitFor();
+    assert.equal(await page.locator(id('place-order')).count(), 0);
+    await page.clock.runFor(10 * 60_000 + 15_000);
+    await page.getByText('What may we bring you?').waitFor();
+    assert.equal(await page.locator('.ordered').count(), 0);
+    await mock.cut(0);
+    await context.close();
+  }
 });

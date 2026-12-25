@@ -101,6 +101,8 @@ Lengths are for 1180 × 820. Margins are 44 px, 36 px at 1024.
 
 ### Arrival
 Green to the edges, the ochre line inset, one sentence, what is on the shelf, the time, and **Got it**. Left-aligned.
+When the line is down the countdown goes on by itself. Once it is over the page no longer claims that Wren is there: it says that Wren may
+have left, and **Got it** is gone.
 
 ### Staff
 ```
@@ -138,6 +140,17 @@ Drawn from `/api/map`, nothing typed in by hand.
 - Positions arrive five times a second. The mark is drawn a quarter of a second behind and moves evenly between them.
 - When the connection drops, Wren becomes an outline: this is where it was, not where it is. Buttons that cannot work disappear
   until the connection is back, and keep their place so that nothing jumps.
+- An attempt to connect gets five seconds, then the page makes a new one.
+
+## Quick taps
+What a tap changes often stands in the same place as what comes next. So a button that has just appeared does nothing for 0.7 seconds
+(`Resting` in `src/ui.tsx`, `useRest` in `src/hooks.ts`). It looks as always, because anything that lights up later would flash. This holds for the
+staff's slip and lists, the question before a cancellation, the order card, the live view and **Got it**. For screen readers and for tests such
+a button is `aria-disabled` during that time.
+
+## How long an order stays on the iPad
+A delivered order stays for three minutes, a cancelled one for one. One that came back stays until staff have cleared it, and ten minutes more, or until the
+guest puts it away. The gateway keeps to the ten minutes for every order; with the line down the page counts them itself.
 
 ## Motion
 Four things move, and only for a reason.

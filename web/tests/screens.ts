@@ -99,7 +99,7 @@ async function look(size: string, width: number, height: number) {
       await page.locator('h1').first().waitFor();
       await shot.act?.(page, mock);
       await page.evaluate(() => document.fonts.ready);
-      await page.waitForTimeout(shot.name.includes('arrived') ? 1600 : 700);
+      await page.waitForTimeout(shot.name.includes('arrived') ? 1600 : 900); // buttons rest for 700 ms, and resting ones would not be checked
       await page.screenshot({ path: join(folder, `${shot.name}_${size}.png`) });
       const found = { ...(await page.evaluate(measure, MIN_TARGET)), ...(await rules(page)), strangers, errors };
       if (shot.staff && shot.key !== 'none' && !shot.name.includes('lost')) {

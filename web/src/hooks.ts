@@ -40,3 +40,21 @@ export function useTick(ms: number) {
   }, [ms]);
   return now;
 }
+
+/** Longer than the pause in a double tap, shorter than it takes to read something new and answer it. */
+const REST_MS = 700;
+
+/**
+ * True for a moment after `what` has changed. A tap that comes that soon was meant for what was there before.
+ * `atStart` false: not after the first showing, for a page that opens with nothing before it.
+ */
+export function useRest(what: string, atStart = true) {
+  const [settled, setSettled] = useState<string | null>(atStart ? null : what);
+  useEffect(() => {
+    if (settled === what) return;
+    setSettled(null);
+    const timer = setTimeout(() => setSettled(what), REST_MS); // from when it can be seen
+    return () => clearTimeout(timer);
+  }, [what]);
+  return settled !== what;
+}

@@ -7,6 +7,8 @@ export type Link = 'connecting' | 'live' | 'lost' | 'refused';
 const REFUSED = [4401, 4403];
 /** The gateway speaks five times a second, so this much silence means something is wrong. */
 const SILENCE_MS = 2500;
+/** For one attempt to connect. The network can swallow it without a word, and a browser alone would wait a minute or more. */
+const ATTEMPT_MS = 5000;
 
 export function useLive<T>(path: string | null): { state: T | null; link: Link; restored: boolean } {
   const [state, setState] = useState<T | null>(null);
@@ -21,6 +23,7 @@ export function useLive<T>(path: string | null): { state: T | null; link: Link; 
     let lost = false;
     let wait = 500;
     let silence: number | undefined;
+    let limit: number | undefined;
     let again: number | undefined;
     let notice: number | undefined;
 
@@ -28,10 +31,6 @@ export function useLive<T>(path: string | null): { state: T | null; link: Link; 
       if (finished) return;
       lost = true;
       setLink(everLive ? 'lost' : 'connecting');
-    };
-    const listen = () => {
-      clearTimeout(silence);
-      silence = window.setTimeout(() => { markLost(); socket?.close(); }, SILENCE_MS);
     };
     const open = () => {
       const { protocol, host } = window.location;
@@ -44,9 +43,18 @@ export function useLive<T>(path: string | null): { state: T | null; link: Link; 
         again = window.setTimeout(open, wait);
         wait = Math.min(wait * 1.5, 2000);
       };
+      /** Does not wait for the old socket to close, because on a dead line that takes long, too. */
+      const giveUpAfter = (ms: number) => {
+        clearTimeout(limit);
+        limit = window.setTimeout(() => { markLost(); retry(); mine.close(); }, ms);
+      };
+      giveUpAfter(ATTEMPT_MS);
       mine.onmessage = (event) => {
         if (over || finished) return;
-        listen();
+        // From now on silence is a fault, even if the socket still looks open. A break that is over sooner is not mentioned.
+        giveUpAfter(SILENCE_MS);
+        clearTimeout(silence);
+        silence = window.setTimeout(markLost, SILENCE_MS);
         wait = 500;
         setState(JSON.parse(event.data));
         setLink('live');
@@ -59,10 +67,10 @@ export function useLive<T>(path: string | null): { state: T | null; link: Link; 
         everLive = true;
       };
       mine.onclose = (event) => {
-        if (finished) return;
+        if (over || finished) return;
         if (REFUSED.includes(event.code)) {
           over = true;
-          clearTimeout(silence);
+          [silence, limit].forEach((timer) => clearTimeout(timer));
           setLink('refused');
           return;
         }
@@ -70,12 +78,10 @@ export function useLive<T>(path: string | null): { state: T | null; link: Link; 
       };
     };
 
-    // The first message may take a moment. After that, silence is a fault, even if the socket still looks open.
-    listen();
     open();
     return () => {
       finished = true;
-      [silence, again, notice].forEach((timer) => clearTimeout(timer));
+      [silence, limit, again, notice].forEach((timer) => clearTimeout(timer));
       socket?.close();
     };
   }, [path]);
