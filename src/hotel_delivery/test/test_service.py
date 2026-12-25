@@ -323,7 +323,8 @@ def test_way_out_stays_blocked(rig, fault):
     started = r.now
     r.until("RETURNING", 60)
     assert r.now - started > RULES["retries_on_blocked_path"] * RULES["blocked_path_wait_s"]
-    assert sum("Wren is waiting and will try again" in line for line in r.log) == RULES["retries_on_blocked_path"]
+    told = [line for line in r.log if "TRAVELLING" in line and "on its way to room" in line or "will try again" in line]
+    assert "will try again" in told[-1] and sum("will try again" in line for line in told) == 1, "staff read that it is blocked until it gets on"
     assert r.status(order_id) == "needs_staff" and "arrived" not in r.steps(order_id)
     r.until("DOCKED")
     assert r.cargo == {"water_still": 2}

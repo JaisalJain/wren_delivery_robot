@@ -159,6 +159,25 @@ def test_way_out_clears_in_time(s, fault):
     assert s.status(order_id) == o.ARRIVED
 
 
+def test_standing_and_looking_counts_as_waiting(s):
+    """The robot looks for a way while it tries, but not between two tries. So there is hardly any time between them."""
+    trying = RULES.blocked_path_wait_s + 1
+    s.robot.time = lambda action: trying if action == "drive" else 1.0
+    s.robot.script["drive"] = ["fail"]
+    s.send()
+    s.until(m.TRAVELLING)
+    s.run(trying * 2, until=lambda: "blocked" in s.machine.view()["detail"])
+    failed = s.robot.now
+    s.run(10, until=lambda: s.robot.count("drive") == 2)
+    assert s.robot.now - failed <= 1.5
+    s.run(3)
+    assert "blocked" in s.machine.view()["detail"], "it has not moved yet, so nobody may read that it is on its way"
+    here = s.robot.pose
+    s.robot.pose = Pose(here.x + 0.5, here.y, here.yaw)
+    s.run(1)
+    assert s.machine.view()["detail"] == "Wren is on its way to room 105."
+
+
 @pytest.mark.parametrize("fault", ["fail", "reject", "hang"])
 def test_way_home_stays_blocked(s, fault):
     order_id = arrive(s)

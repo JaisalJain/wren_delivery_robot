@@ -42,6 +42,7 @@ NEAR = 0.5              # m: close enough to a goal to believe that the drive en
 IN_FRONT = 0.15         # m, and rad: still standing as it should to read a tag
 AT_DOCK = 0.05          # m: used only while the battery has not been heard
 MOVED = 0.25            # m: less than this is not progress
+LOOK_AWAY = 1.0         # s between two tries on a blocked way, during which the robot does not look
 CRUISE = 0.85           # part of the top speed that a normal trip averages
 
 
@@ -56,6 +57,7 @@ class _Job:
     seen_at: Any = None                 # where the robot was when it last made progress
     seen_when: float = 0.0
     distance: Optional[float] = None
+    once_moving: str = ""               # what to tell staff as soon as the robot gets on
 
 
 @dataclass
@@ -75,6 +77,7 @@ class Machine:
         self._started_at = None
         self._job = None
         self._wait = None
+        self._stood = 0.0               # s without getting anywhere when the last action ended
         self._token = 0
         self._begin = {
             DOCKED: self._next_order, WAITING_FOR_LOAD: lambda: None, UNDOCKING: self._undock,
@@ -163,7 +166,7 @@ class Machine:
         job = self._job
         if job is None or job.token != token:
             return
-        self._job = None
+        self._job, self._stood = None, self.clock() - job.seen_when
         if not ok:
             self._say(f"{job.action}: {job.why or why or 'failed'}")
         job.done(ok, tag)
@@ -253,6 +256,9 @@ class Machine:
         if job.action == "drive":
             pose = self.robot.pose
             if pose is not None and (job.seen_at is None or pose.distance(job.seen_at) > MOVED):
+                if job.once_moving and job.seen_at is not None:
+                    self._note(job.once_moving)
+                    job.once_moving = ""
                 job.seen_at, job.seen_when = pose, now
         if now >= job.ends:
             job.why = "took too long"
@@ -373,12 +379,13 @@ class Machine:
         `in_dock`: what to do instead when the robot stands in its dock, because someone put it back there."""
         moving = self.trip.detail
 
-        def go():
+        def go(blocked=False):
             if self._docked():
                 return in_dock()
             start = self.robot.pose or self.places.docked
             seconds = self.rules.drive_slack_s + 4 * self.places.road(start, goal) / self.places.max_speed
             self._start("drive", seconds, ended, goal)
+            self._job.once_moving = moving if blocked else ""
 
         def ended(ok, _):
             pose = self.robot.pose
@@ -388,11 +395,9 @@ class Machine:
             if tries > self.rules.retries_on_blocked_path:
                 return gave_up()
             self._note(f"{way} is blocked. Wren is waiting and will try again.", drive_tries=tries)
-            self._pause(self.rules.blocked_path_wait_s, again)
-
-        def again():
-            self._note(moving)
-            go()
+            # While it tries, the robot stands there and looks for a way all the time, and drives on at once when there is one. So that
+            # counts as waiting, and the pause in which it does not look stays short.
+            self._pause(max(LOOK_AWAY, self.rules.blocked_path_wait_s - self._stood), lambda: go(blocked=True))
 
         go()
 

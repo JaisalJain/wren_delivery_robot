@@ -9,8 +9,8 @@ rules:
   open_orders_per_room: 1
   max_items_per_order: 6
   verify_attempts: 3      # tries at reading the right tag before giving up
-  retries_on_blocked_path: 3
-  blocked_path_wait_s: 15   # between tries
+  retries_on_blocked_path: 5
+  blocked_path_wait_s: 15   # for each try, counting the time the robot stands there and looks for a way
   docking_retries: 3        # after the first try, then staff are asked for help
 
 menu:
