@@ -24,7 +24,6 @@ from .recording import Run
 
 LATCHED = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL, reliability=ReliabilityPolicy.RELIABLE)
 NAME = "hotel_tests"
-PERSON = 0.25        # radius of a person who was not placed by a test
 
 
 def seconds(stamp):
@@ -84,6 +83,7 @@ class Recorder:
         keep = lambda name: getattr(self, name, [])[-1:]
         self._poses, self._beliefs, self._odoms, self._commands = keep("_poses"), keep("_beliefs"), keep("_odoms"), []
         self._scans, self._battery, self.contacts, self.announced, self.marks, self.checks = [], keep("_battery"), [], [], [], []
+        self.said = []               # [t, what the robot says about itself], when it changes
         self.states, self.cargo, self.sources = keep("states"), keep("cargo"), keep("sources")
         self.things = {n: dict(t, track=t["track"][-1:]) for n, t in getattr(self, "things", {}).items() if not t["gone"]}
         self.state = getattr(self, "state", None)
@@ -106,10 +106,7 @@ class Recorder:
 
     def _things(self, m):
         for t in m.transforms:
-            name = t.child_frame_id
-            if name.startswith("guest_") and name not in self.things:       # people who belong to the world itself
-                self.things[name] = dict(kind="person", person=True, radius=PERSON, track=[], gone=None, seen=True)
-            thing = self.things.get(name)
+            thing = self.things.get(t.child_frame_id)
             if thing is not None and not thing["gone"]:
                 p, row = t.transform.translation, thing["track"]
                 row.append([seconds(t.header.stamp), p.x, p.y, heading(t.transform.rotation)])
@@ -117,6 +114,8 @@ class Recorder:
 
     def _state(self, m):
         self.state = m
+        if m.detail and (not self.said or self.said[-1][1] != m.detail):
+            self.said.append((self.now, m.detail))
         entry = [self.now, m.state, m.order_id, int(m.room), m.detail]
         if not self.states or self.states[-1][1:4] != entry[1:4]:
             self.states.append(entry)
@@ -170,6 +169,12 @@ class Recorder:
         """True speed over the last tenth of a second."""
         p = self._poses[-6:]
         return math.hypot(p[-1][1] - p[0][1], p[-1][2] - p[0][2]) / max(p[-1][0] - p[0][0], 1e-6) if len(p) > 5 else 0.0
+
+    @property
+    def turning(self):
+        """True turning speed over the last tenth of a second, without a sign."""
+        p = self._poses[-6:]
+        return abs(math.remainder(p[-1][3] - p[0][3], math.tau)) / max(p[-1][0] - p[0][0], 1e-6) if len(p) > 5 else 0.0
 
     def mark(self, label, value=None):
         self.marks.append([self.now, label, value])

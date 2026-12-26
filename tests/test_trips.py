@@ -2,21 +2,9 @@
 
     tools/simrun --time 3000 trips -- python3 -m pytest tests/test_trips.py --world plain --trips 12
 """
-import random
-
 from support import measure
-from support.plan import ROOMS
+from support.plan import ROOMS, mixed
 from support.results import at_least, exactly
-
-
-def mixed(trips=24, seed=7):
-    """So many trips, spread evenly over all the doors, never the same one twice running."""
-    dice = random.Random(seed)
-    order = ROOMS * (trips // len(ROOMS)) + dice.sample(ROOMS, trips % len(ROOMS))
-    while True:
-        dice.shuffle(order)
-        if all(a != b for a, b in zip(order, order[1:])):
-            return order
 
 
 def test_every_trip_arrives(simulation, report, keep, options):

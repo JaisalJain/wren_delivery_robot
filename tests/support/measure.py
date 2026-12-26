@@ -64,15 +64,15 @@ def movement(run):
     travelled = float(np.abs(v).sum() * STEP)
     checks = [
         noted("distance driven, m", travelled),
-        at_most("top speed", np.hypot(v, m[:, 2]).max(), round(plan.TOP_SPEED * slack, 3), "m/s"),
+        at_most("top speed", np.hypot(v, m[:, 2]).max(), round(plan.TOP_SPEED + plan.SPEED_ERROR, 3), "m/s"),
         at_most("speeding up", max(change.max(), 0), round(plan.SPEEDING_UP * slack, 3), "m/s2"),
         at_most("braking", max(-change.min(), 0), round(plan.BRAKING * slack, 3), "m/s2"),
-        at_most("turning", np.abs(w).max(), round(plan.TURNING * slack, 3), "rad/s"),
-        at_most("reversing speed", max(-v.min(), 0), round(plan.REVERSING * slack, 3), "m/s"),
+        at_most("turning", np.abs(w).max(), round(plan.TURNING + plan.SPEED_ERROR, 3), "rad/s"),
+        at_most("reversing speed", max(-v.min(), 0), round(plan.REVERSING + plan.SPEED_ERROR, 3), "m/s"),
     ]
     if careful.any():
         checks.append(at_most("turning while docking or facing a tag", np.abs(w[careful]).max(),
-                              round(plan.CAREFUL_TURNING * slack, 3), "rad/s"))
+                              round(plan.CAREFUL_TURNING + plan.SPEED_ERROR, 3), "rad/s"))
     x = np.interp(t, run.pose[:, 0], run.pose[:, 1])
     y = np.interp(t, run.pose[:, 0], run.pose[:, 2])
     away = np.hypot(x - DOCK["docked"]["x"], y - DOCK["docked"]["y"]) > 1.0
@@ -88,6 +88,35 @@ def longest_stop(run, start=None, end=None):
         m = m[(m[:, 0] >= start) & (m[:, 0] <= end)]
     still = (np.hypot(m[:, 1], m[:, 2]) < 0.02) & (np.abs(m[:, 3]) < 0.05)
     return _longest(still) * STEP
+
+
+def time_to_go_on(run, free, by=0.5):
+    """Seconds from the moment the way is free until the robot sets off for good. inf if it never does.
+
+    For good means that it does not stand still again before it is `by` further, metres and radians added up, so a twitch or some
+    shuffling does not count. Less than 0.3 s at rest is only the change from a turn to a drive.
+    """
+    p = _samples(run)
+    p = p[p[:, 0] >= free]
+    if not len(p):
+        return math.inf
+    far = np.flatnonzero(np.hypot(p[:, 1] - p[0, 1], p[:, 2] - p[0, 2]) + np.abs(p[:, 3] - p[0, 3]) >= by)
+    if not len(far):
+        return math.inf
+    v, w = _speeds(run, p[:, 0])
+    still, start, count = (np.abs(v) < 0.02) & (np.abs(w) < 0.05), 0, 0
+    for i in range(far[0]):
+        count = count + 1 if still[i] else 0
+        if count * LOOK >= 0.3 or (count and count == i + 1):
+            start = i + 1
+    return float(p[start, 0] - free)
+
+
+def turned(run, start, end):
+    """Degrees between two moments: from first to last heading, and everything it turned to and fro."""
+    p = run.pose[(run.pose[:, 0] >= start) & (run.pose[:, 0] <= end)]
+    steps = np.diff(np.unwrap(p[:, 3])) if len(p) > 1 else np.zeros(1)
+    return abs(math.degrees(steps.sum())), math.degrees(np.abs(steps).sum())
 
 
 def _longest(flags):
@@ -187,18 +216,71 @@ def _speeds(run, t):
     return np.interp(t, m[:, 0], m[:, 1], 0, 0), np.interp(t, m[:, 0], m[:, 3], 0, 0)
 
 
-def keeping_distance(run):
-    """Body-to-body distance to every person: judged while the robot moves, noted while it stands."""
+def keeping_distance(run, *things):
+    """Body-to-body distance to every person: judged while the robot moves, noted while it stands. Turning on the spot is moving.
+
+    things: names of things that must be given as much room as a person.
+    """
     p = _samples(run)
     moving, checks = _moving(run, p), []
     for name, thing in run.things.items():
-        if thing.get("person"):
+        if thing.get("person") and not things or name in things:
             gap = thing_distance(run, name, p)
             near = np.where(moving, gap, math.inf).min(initial=math.inf)
             still = np.where(moving, math.inf, gap).min(initial=math.inf)
             checks += [at_least(f"closest to {name} while moving", near, plan.PERSON_DISTANCE, "m"),
                        noted(f"closest to {name} while standing, m", still, "the person walked into the standing robot" if still <= 0 else "")]
     return checks
+
+
+def _from_middle(run, name, p):
+    """From the robot's middle to the nearest side of one placed thing or person at every sample. inf while it is not there."""
+    thing = run.things[name]
+    where, there = _thing_at(thing, p[:, 0])
+    if "radius" in thing:
+        gap = np.maximum(np.hypot(where[:, 0] - p[:, 1], where[:, 1] - p[:, 2]) - thing["radius"], 0)
+    else:
+        gap = geo.circle_distance(geo.rectangle(where[:, 0], where[:, 1], where[:, 2], *thing["size"][:2]), p[:, 1:3], 0.0)
+    return np.where(there, gap, math.inf)
+
+
+def _strangers(run):
+    """What the LiDAR sees and the map does not show. Lower things are the depth camera's business."""
+    return [n for n, t in run.things.items() if not t.get("flat") and (t.get("person") or t["size"][2] >= ROBOT["lidar_height"])]
+
+
+def room_to_turn(run):
+    """No turn on the spot while anything that is not on the map stands within the turning circle plus 0.30 m of the robot's middle."""
+    p = _samples(run)
+    v, w = _speeds(run, p[:, 0])
+    turning, longest, note = (np.abs(v) < 0.02) & (np.abs(w) > 0.1), 0.0, ""
+    for name in _strangers(run):
+        gap = _from_middle(run, name, p)
+        time = _longest(turning & (gap < plan.TURNING_ROOM)) * LOOK
+        if time > longest:
+            longest, note = time, f"{name}, {gap[turning].min():.2f} m from the middle"
+    return at_most(f"time turning on the spot with something within {plan.TURNING_ROOM} m", longest, plan.REACTION, "s", note)
+
+
+def free_again(run, since):
+    """The moment from which nothing stands in the room that a turn needs any more, or `since` if nothing did. inf if something still does."""
+    p = _samples(run)
+    p = p[p[:, 0] >= since]
+    near = np.zeros(len(p), bool)
+    for name in _strangers(run):
+        near |= _from_middle(run, name, p) < plan.TURNING_ROOM
+    last = np.flatnonzero(near)
+    return since if not len(last) else math.inf if last[-1] == len(p) - 1 else float(p[last[-1] + 1, 0])
+
+
+def found_out(run, answer, yes, label="/relocalise"):
+    """What /relocalise answered, how soon, and whether the robot turned once round for it, or not at all."""
+    round_, all_ = turned(run, answer.asked, answer.answered)
+    start, end = run.at(answer.asked), run.at(answer.answered)
+    return [at_most(f"{label}: time until it answers", answer.answered - answer.asked, plan.FINDS_ITSELF, "s", answer.message),
+            exactly(f"{label}: found its position", answer.success, yes, answer.message),
+            at_least(f"{label}: turned", round_, 355, "degrees") if yes else at_most(f"{label}: turned", all_, 1.0, "degrees"),
+            at_most(f"{label}: moved from its place", math.dist(start[:2], end[:2]), 0.03, "m")]
 
 
 def waiting_for(run, name, start, end):
@@ -210,9 +292,24 @@ def waiting_for(run, name, start, end):
             at_most(f"most free space to {name} while waiting for them", most, plan.PANEL_DISTANCE[1], "m")]
 
 
+def _mean_speed(run, t, span):
+    """The distance covered in the time that begins at each moment, divided by that time."""
+    p = run.pose
+    x, y = (np.interp(t + span, p[:, 0], p[:, k]) - np.interp(t, p[:, 0], p[:, k]) for k in (1, 2))
+    speed = np.hypot(x, y) / span
+    for mark in run.marked("pushed"):           # a push by the test is not the robot's own movement
+        speed[np.abs(t - mark[0]) < 0.35 + span] = 0
+    return speed
+
+
 def looking_ahead(run):
-    """Slows down for anything ahead within 1.2 m, and never keeps driving at something within 0.35 m."""
+    """Slows down for anything ahead within 1.2 m, and never keeps driving at something within 0.35 m.
+
+    The speed is the distance covered in 0.1 s: one turn of the LiDAR, so the robot cannot answer to anything faster than that. It gets no
+    allowance, because the true position has no error worth one. The fastest single sample is written down beside it.
+    """
     p = _samples(run)
+    mean, span = _mean_speed(run, p[:, 0], plan.SPEED_SPAN), math.ceil(plan.SPEED_SPAN / LOOK)
     v, _ = _speeds(run, p[:, 0])
     backwards = v < -0.02
     front = lambda q: np.where(backwards, geo.ahead_of_polygon(p, q, True), geo.ahead_of_polygon(p, q))
@@ -231,28 +328,39 @@ def looking_ahead(run):
         if (np.hypot(np.maximum(np.maximum(b["x0"] - p[:, 1], p[:, 1] - b["x1"]), 0),
                      np.maximum(np.maximum(b["y0"] - p[:, 2], p[:, 2] - b["y1"]), 0)) < 2.2).any():
             seen[b["name"]] = front(geo.box_corners(b)[None])
-    fastest, fast_at, longest, long_at = 0.0, "", 0.0, ""
+    fastest, fast_at, longest, long_at, single = 0.0, "", 0.0, "", 0.0
     for name, gap in seen.items():
         known = np.zeros(len(p))                  # how long it has been in view ahead
         for i in range(1, len(p)):
             known[i] = known[i - 1] + LOOK if gap[i] < plan.SLOW_DISTANCE + 0.4 else 0
         slow = (gap < plan.SLOW_DISTANCE) & (known >= plan.REACTION)
-        if slow.any() and np.abs(v[slow]).max() > fastest:
-            k = np.flatnonzero(slow)[np.abs(v[slow]).argmax()]
-            fastest, fast_at = float(np.abs(v[k])), f"{name}, {gap[k]:.2f} m ahead at {p[k, 0]:.1f} s"
+        single = max(single, _mean_speed(run, p[slow, 0], STEP).max(initial=0))
+        for k in range(1, span + 1):              # it stayed that near for the whole of the 0.1 s
+            slow[:-k] &= slow[k:].copy()
+        slow[-span:] = False
+        if slow.any() and mean[slow].max() > fastest:
+            k = np.flatnonzero(slow)[mean[slow].argmax()]
+            fastest, fast_at = float(mean[k]), f"{name}, {gap[k]:.2f} m ahead at {p[k, 0]:.1f} s"
         pressing = _longest((gap < plan.STOP_DISTANCE) & (np.abs(v) > 0.05)) * LOOK
         if pressing > longest:
             longest, long_at = pressing, name
-    return [at_most("speed with something ahead within 1.2 m", fastest, round(plan.SLOW_SPEED * (1 + MEASURING_ERROR), 3), "m/s", fast_at),
+    return [at_most("speed with something ahead within 1.2 m", fastest, round(plan.SLOW_SPEED + plan.SPEED_ERROR, 3), "m/s", fast_at),
+            noted("fastest single sample, 0.02 s, with something ahead within 1.2 m, m/s", single),
             at_most("time still driving at something within 0.35 m", longest, plan.REACTION, "s", long_at)]
 
 
 def doorways(run):
-    """Never inside a doorway, and never choosing to wait in front of one."""
+    """Never inside a doorway, and never choosing to wait in front of one.
+
+    Turning on the spot is moving, here as everywhere: the robot cannot leave without it, for example after a shove to a door. So only standing
+    without a turn is waiting. But whoever wants to come out is held up by a robot that swings to and fro as well, so the whole time on one
+    spot has a limit too: that wait and half a turn.
+    """
     p = _samples(run)
-    body, inside, waiting, where = geo.body(p), 0.0, 0.0, ""
+    body, inside, waiting, where, staying, there = geo.body(p), 0.0, 0.0, "", 0.0, ""
     m = motion(run)
-    still = np.interp(p[:, 0], m[:, 0], np.hypot(m[:, 1], m[:, 2]), 0, 0) < 0.02 if len(m) else np.ones(len(p), bool)
+    rests = np.interp(p[:, 0], m[:, 0], np.hypot(m[:, 1], m[:, 2]), 0, 0) < 0.02 if len(m) else np.ones(len(p), bool)
+    still = rests & ~_moving(run, p)
     forced = np.zeros(len(p), bool)               # someone or something close by made it stop
     for name, thing in run.things.items():
         if not thing.get("flat"):
@@ -274,8 +382,12 @@ def doorways(run):
         time = _longest(blocked & still & ~forced) * LOOK
         if time > waiting:
             waiting, where = time, k["name"]
+        time = _longest(blocked & rests & ~forced) * LOOK
+        if time > staying:
+            staying, there = time, k["name"]
     return [at_most("time inside a doorway", inside, 0, "s"),
-            at_most("time waiting across a doorway by choice", waiting, 3.0, "s", where)]
+            at_most("time waiting across a doorway by choice", waiting, plan.DOORWAY_WAIT, "s", where),
+            at_most("time on one spot across a doorway, turning included", staying, plan.DOORWAY_STAY, "s", there)]
 
 
 def one_commander(run):
@@ -288,7 +400,7 @@ def one_commander(run):
 
 def everything(run):
     """The rules that hold on every drive, whatever it is for."""
-    return [*movement(run), *touching(run), *keeping_distance(run), *looking_ahead(run), *doorways(run), one_commander(run)]
+    return [*movement(run), *touching(run), *keeping_distance(run), room_to_turn(run), *looking_ahead(run), *doorways(run), one_commander(run)]
 
 
 # ---------------------------------------------------------------- arriving
@@ -297,6 +409,13 @@ def pose_error(pose, goal):
     """Distance in metres and angle in degrees between a pose (x, y, yaw) and a goal."""
     return (math.hypot(pose[0] - goal["x"], pose[1] - goal["y"]),
             abs(math.degrees(float(geo.wrap(pose[2] - goal["yaw"])))))
+
+
+def ended(outcome, pose, goal):
+    """A drive ended well, and where it should. goal: x, y, yaw."""
+    distance, angle = pose_error(pose, dict(zip(("x", "y", "yaw"), goal)))
+    return [exactly("the drive", str(outcome), "succeeded"), at_most("distance from the goal", distance, plan.ARRIVAL_DISTANCE, "m"),
+            at_most("angle from the goal", angle, plan.ARRIVAL_ANGLE, "degrees")]
 
 
 def arrival(run, room, t, label=""):
@@ -389,6 +508,24 @@ def lidar_silence(run, t_off):
     took = float(later[0, 0] - last) if len(later) else math.inf
     return [at_least("speed when the LiDAR went silent", speed, 0.5, "m/s", "otherwise the test proves nothing"),
             at_most("time from the last LiDAR message to standing still", took, round(limit, 2), "s")]
+
+
+def lidar_silence_in_a_turn(run, t_off, t_on):
+    """The same for a turn: the corner of the body brakes like the robot itself. Then it stands until the LiDAR is back."""
+    before = [t for t in run.scans if t <= t_off + 0.3]
+    last = max(before) if before else t_off
+    m = motion(run)
+    speed = abs(float(np.interp(last, m[:, 0], m[:, 3])))
+    limit = plan.LIDAR_SILENCE + speed * ROBOT["turning_radius"] / plan.BRAKING + 0.1
+    later = m[(m[:, 0] > last) & (np.abs(m[:, 3]) < 0.05)]
+    took = float(later[0, 0] - last) if len(later) else math.inf
+    blind = m[(m[:, 0] > last + limit) & (m[:, 0] < t_on)]
+    silent = [t for t in run.scans if t_off + 0.3 < t < t_on - 0.1]
+    return [at_least("turning speed when the LiDAR went silent", speed, 0.2, "rad/s", "otherwise the test proves nothing"),
+            exactly("LiDAR messages while it was silent", len(silent), 0),
+            at_most("time from the last LiDAR message to the end of the turn", took, round(limit, 2), "s"),
+            at_most("fastest turn while still blind", np.abs(blind[:, 3]).max(initial=0), 0.05, "rad/s"),
+            at_most("fastest while still blind", np.abs(blind[:, 1]).max(initial=0), 0.02, "m/s")]
 
 
 def found_itself(run, t_push, within=5.0, close=0.10):

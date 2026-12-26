@@ -5,6 +5,8 @@ Needs no simulator:  python3 -m pytest tests/test_measurements.py
 import copy
 import json
 import math
+import random
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -208,6 +210,21 @@ def test_waiting_across_a_doorway_is_noticed():
     assert not failed(measure.doorways(parked)), "something in the way made it stop"
     stop = LAYOUT["rooms"][105]["stop"]
     assert not failed(measure.doorways(inv.finish(inv.Drive(stop["x"], stop["y"], stop["yaw"]).wait(6))))
+
+
+def test_turning_to_leave_a_doorway_is_not_waiting_but_staying_there_is():
+    """After a shove to a door the robot has to turn before it can drive away."""
+    waits, stays = "waiting across a doorway", "on one spot across a doorway"
+    at_a_door = lambda: inv.Drive(LAYOUT["rooms"][105]["door"]["x"], 0.6, 0).wait(0.5)
+    judged = lambda drive: {w for w in (waits, stays) if noticed(measure.doorways(inv.finish(drive)), w)}
+    turn = lambda drive, *to: [drive.turn(a, speed=0.57) for a in to] and drive
+    assert judged(turn(at_a_door(), -3.1).wait(0.5).straight(2.5, careful=False)) == set(), "half round and away"
+    assert judged(turn(at_a_door(), -3.1).wait(4)) == {waits, stays}, "a turn does not excuse the wait after it"
+    assert judged(turn(at_a_door().wait(4), -1.0)) == {waits}, "nor the one before it"
+    assert judged(turn(at_a_door(), *[1.2, -1.2] * 3)) == {stays}, "swinging to and fro"
+    creeping = at_a_door()
+    creeping.rows += [(creeping.now[0] + k * inv.STEP, *creeping.now[1:3], 0.05 * k * inv.STEP) for k in range(1, 250)]
+    assert judged(creeping) == {waits}, "a turn too slow to be one"
 
 
 def test_entering_a_room_is_noticed():
@@ -417,3 +434,142 @@ def test_a_test_that_measured_nothing_has_not_passed(tmp_path):
     with pytest.raises(AssertionError, match="nothing was measured"):
         Report("nothing", tmp_path).finish()
     assert not json.loads((tmp_path / "nothing.json").read_text())["passed"]
+
+
+# ---------------------------------------------------------------- room to turn, and going on
+
+def turning(*things, hold=0.0, speed=0.5):
+    """A turn once round at a door, after standing for 2 s. hold: how long it stands still a quarter of the way."""
+    s = LAYOUT["rooms"][103]["stop"]
+    drive = inv.Drive(s["x"], s["y"], s["yaw"]).wait(2)
+    for k in range(1, 5):
+        drive.turn(s["yaw"] + k * math.pi / 2, speed=speed)
+        if k == 1:
+            drive.wait(hold)
+    return inv.finish(drive.wait(1), things=dict(things)), s
+
+
+def beside(distance, **more):
+    """A person whose nearest side is so far from the middle of the robot at door 103."""
+    s = LAYOUT["rooms"][103]["stop"]
+    return "guest", inv.walker([[0, s["x"] + distance + 0.25, s["y"], 0]], **more)
+
+
+@pytest.mark.parametrize("distance, body, room", [(0.55, True, True), (0.62, False, True), (0.66, False, False)])
+def test_turning_beside_someone_is_noticed(distance, body, room):
+    """0.30 m from the corner of the body at the nearest moment, and the room for a turn, which does not depend on the heading."""
+    run, _ = turning(beside(distance))
+    near = distance - plan.ROBOT["turning_radius"]
+    assert next(c for c in measure.keeping_distance(run)).measured == pytest.approx(near, abs=0.005)
+    assert noticed(measure.keeping_distance(run), "closest to guest while moving") == (near < 0.30) == (body or room)
+    assert measure.room_to_turn(run).ok != room
+    assert noticed(measure.everything(run), "turning on the spot") == room
+
+
+def test_turning_beside_a_thing_is_noticed():
+    s = LAYOUT["rooms"][103]["stop"]
+    place = lambda kind, height, gap: turning((kind, inv.thing(kind, s["x"] + gap + 0.3, s["y"], [0.6, 1.2, height])))[0]
+    assert not measure.room_to_turn(place("trolley", 1.0, 0.60)).ok and measure.room_to_turn(place("trolley", 1.0, 0.65)).ok
+    assert measure.room_to_turn(place("suitcase", 0.55, 0.60)).ok, "lower than the LiDAR"
+    near = place("trolley", 1.0, 0.60)
+    assert not failed(measure.keeping_distance(near)), "a thing is no person"
+    assert noticed(measure.keeping_distance(near, "trolley"), "closest to trolley"), "unless the test says so"
+    assert not failed(measure.keeping_distance(place("trolley", 1.0, 0.65), "trolley"))
+
+
+def test_standing_beside_someone_and_a_turn_that_stops_in_time_are_fine():
+    still = inv.finish(inv.Drive(*[LAYOUT["rooms"][103]["stop"][k] for k in ("x", "y", "yaw")]).wait(5), things=dict([beside(0.40)]))
+    assert not failed(measure.keeping_distance(still)) and measure.room_to_turn(still).ok
+    s = LAYOUT["rooms"][103]["stop"]
+    coming = lambda t: ("guest", inv.walker([[0, s["x"] + 2.4, s["y"], 0], [t, s["x"] + 2.4, s["y"], 0], [t + 2, s["x"] + 0.8, s["y"], 0]], gone=11.0))
+    run, _ = turning(coming(4.7), hold=8.0)
+    assert measure.room_to_turn(run).ok and not failed(measure.keeping_distance(run))
+    late, _ = turning(coming(2.0), hold=8.0)
+    assert not measure.room_to_turn(late).ok and failed(measure.keeping_distance(late))
+
+
+def test_a_steady_speed_just_over_the_limit_is_noticed_and_one_sample_is_not():
+    """0.302 m/s hid under an allowance of 5 %. One sample over the limit while braking is not a speed that anybody meets."""
+    name = "speed with something ahead"
+    assert noticed(measure.looking_ahead(approach(0.302, 0.45)), name)
+    assert not noticed(measure.looking_ahead(approach(0.3, 0.45)), name)
+    run = approach(0.29, 0.45)
+    k = np.searchsorted(run.pose[:, 1], 12.8)                # well inside 1.2 m
+    run.pose[k:, 1] += 0.0008                                # one step 0.8 mm longer, which makes it 0.33 m/s for 0.02 s
+    checks = measure.looking_ahead(run)
+    assert not noticed(checks, name) and next(c for c in checks if "single sample" in c.name).measured > plan.SLOW_SPEED
+    run.pose[k:, 1] += 0.0010                                # and one that nobody can call a sample any more
+    assert noticed(measure.looking_ahead(run), name)
+
+
+@pytest.mark.parametrize("speed, name", [(0.605, "top speed"), (0.6, None)])
+def test_speeds_get_no_allowance(speed, name):
+    assert failed(measure.movement(straight(speed=speed, careful=False))) == ({name} if name else set())
+
+
+def test_going_on_is_timed_from_the_last_standstill():
+    free = 5.0
+    drive = lambda wait: inv.Drive(12, 0, 0).wait(free + wait)
+    took = lambda d: measure.time_to_go_on(inv.finish(d), free)
+    assert took(drive(1.5).straight(2)) == pytest.approx(1.5, abs=0.2)
+    assert took(drive(4.5).straight(2)) > plan.DRIVES_ON
+    assert took(drive(1.0).straight(0.05).wait(5).straight(2)) > plan.DRIVES_ON, "a twitch is not going on"
+    assert took(drive(1.0).turn(1.0).wait(0.1).straight(2)) == pytest.approx(1.0, abs=0.3), "a turn comes first"
+    assert took(drive(1.0).straight(0.05).wait(9)) == math.inf and took(drive(-3)) == math.inf, "never"
+
+
+def test_somebody_has_gone_when_the_room_for_a_turn_is_free():
+    s = LAYOUT["rooms"][103]["stop"]
+    leaves = "guest", inv.walker([[0, s["x"] + 0.6, s["y"], 0], [4, s["x"] + 0.6, s["y"], 0], [8, s["x"] + 3.8, s["y"], 0]])
+    run, _ = turning(leaves)
+    assert measure.free_again(run, 4.0) == pytest.approx(4 + (plan.TURNING_ROOM + 0.25 - 0.6) / 0.8, abs=0.06)
+    assert measure.free_again(run, 7.0) == 7.0
+    assert measure.free_again(turning(beside(0.4))[0], 4.0) == math.inf
+
+
+def test_a_wrong_answer_about_the_position_is_noticed():
+    round_, _ = turning()
+    end = round_.pose[-1, 0]
+    still = inv.finish(inv.Drive(*[LAYOUT["rooms"][103]["stop"][k] for k in ("x", "y", "yaw")]).wait(60))
+    said = lambda yes, asked=0.5, answered=end - 0.2: SimpleNamespace(success=yes, message="because", asked=asked, answered=answered)
+    assert not failed(measure.found_out(round_, said(True), yes=True)) and not failed(measure.found_out(still, said(False), yes=False))
+    assert noticed(measure.found_out(still, said(True), yes=True), "turned"), "says yes without a turn"
+    assert noticed(measure.found_out(round_, said(False), yes=False), "turned"), "turned although somebody stood there"
+    assert noticed(measure.found_out(round_, said(False), yes=True), "found its position")
+    assert noticed(measure.found_out(still, said(False, 0.5, 50), yes=False), "until it answers")
+    away = inv.finish(inv.Drive(12, 0, 0).straight(0.2).wait(5))
+    assert noticed(measure.found_out(away, said(False, 0.0, 4), yes=False), "moved from its place")
+
+
+def test_turning_blind_is_noticed():
+    def blind(stops_after):
+        drive = inv.Drive(15.8, 0.165, 0).wait(1).turn(1.0)
+        run = inv.finish(drive.wait(20))
+        moving = run.pose[(np.abs(np.gradient(run.pose[:, 3], run.pose[:, 0])) > 0.05), 0][-1]
+        off = moving - stops_after
+        run.scans = [t for t in run.scans if t < off or t > 18]
+        return measure.lidar_silence_in_a_turn(run, off, 18.0)
+    assert not failed(blind(0.7)), blind(0.7)
+    assert noticed(blind(1.5), "end of the turn") and noticed(blind(1.5), "still blind")
+    run, _ = turning()
+    assert noticed(measure.lidar_silence_in_a_turn(run, 5.0, 9.0), "messages while it was silent")
+    run = straight()
+    assert noticed(measure.lidar_silence_in_a_turn(run, 4.0, 6.0), "went silent"), "it did not turn, which proves nothing"
+
+
+def test_a_drive_that_ends_badly_is_noticed():
+    goal = 12.0, 0.0, 0.0
+    assert not failed(measure.ended("succeeded", (12.02, 0, 0.01), goal))
+    assert noticed(measure.ended("aborted, error 208", (12.0, 0, 0), goal), "the drive")
+    assert noticed(measure.ended("succeeded", (12.08, 0, 0), goal), "distance") and noticed(measure.ended("succeeded", (12, 0, 0.1), goal), "angle")
+
+
+@pytest.mark.parametrize("room", ROOMS)
+def test_something_really_stands_on_the_way(room):
+    from support.scene import KINDS, places
+    dice, kinds = random.Random(3), set()
+    for _ in range(12):
+        found = places(dice, room, 2)
+        kinds |= {k for k, _, _ in found}
+        assert 7 < found[0][1] < LAYOUT["rooms"][room]["stop"]["x"], "between the dock and the door"
+    assert kinds == set(KINDS)

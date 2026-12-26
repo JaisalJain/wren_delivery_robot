@@ -38,6 +38,8 @@ MISTAKES = {
     "bumps": ("test_trips.py::test_every_trip_arrives", "contacts reported"),
     "poor_docking": ("test_docking.py::test_ten_dockings", "distance from the docked position"),
     "any_tag": ("test_tags.py::test_every_door_is_recognised", "verified"),
+    "sleeps_in_front": ("test_orders.py::test_a_blocked_corridor_that_is_cleared", "drives on after the way is free"),
+    "blind_at_103": ("test_twenty_deliveries.py::test_deliveries_in_a_row_without_help", "to 103: needs_staff"),
     # of the delivery service
     "two_open_orders": ("test_orders.py::test_double_taps", "the other: refused"),
     "any_key_opens": ("test_web_api.py::test_a_bad_key_opens_nothing", "another room's key"),
@@ -83,7 +85,7 @@ def run(name, tests, fault=""):
     """Runs tests on the stand-ins. Returns exit code and output."""
     environment = [f"STAND_IN_FAULT={fault}", *([f"{k}={v}" for k, v in SENSORS.items()] if any(t.startswith(("test_topics", "test_map")) for t in tests) else [])]
     command = [ROOT / "tools" / "simrun", "--time", "2400", f"proof-{name}", "--", "env", *environment, sys.executable, "-m", "pytest", "-x" if fault else "-q",
-               *[ROOT / "tests" / t for t in tests], "--robot", "stand-in", "--service", "stand-in", "--results", OUT / name]
+               *[ROOT / "tests" / t for t in tests], "--robot", "stand-in", "--service", "stand-in", "--deliveries", "10", "--results", OUT / name]
     done = subprocess.run([str(c) for c in command], capture_output=True, text=True)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / f"{name}.txt").write_text(done.stdout + done.stderr)

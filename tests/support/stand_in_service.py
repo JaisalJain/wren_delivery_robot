@@ -182,12 +182,13 @@ class Service:
         self.goal = (p["x"], p["y"])
         tries = 0 if FAULT == "gives_up_at_once" else 10 ** 6 if FAULT == "never_gives_up" else RULES["retries_on_blocked_path"]
         for attempt in range(tries + 1):
+            began = self.now
             if self.act(self.go, goal)[0]:
                 self.goal = None
                 return True
             if attempt < tries:
                 self.say(detail="The path is blocked. Waiting.")
-                self.rest(RULES["blocked_path_wait_s"])
+                self.rest(RULES["blocked_path_wait_s"] - (self.now - began))        # the time it stood there trying counts
         self.goal = None
         return False
 

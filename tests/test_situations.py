@@ -48,9 +48,7 @@ def arrives(simulation, wait, goal=END, within=200):
     """The drive ends well, and where it should."""
     out = wait(within)
     simulation.recorder.wait(1)
-    distance, angle = measure.pose_error(simulation.recorder.pose, dict(zip(("x", "y", "yaw"), goal)))
-    return [exactly("the drive", str(out), "succeeded"), at_most("distance from the goal", distance, plan.ARRIVAL_DISTANCE, "m"),
-            at_most("angle from the goal", angle, plan.ARRIVAL_ANGLE, "degrees")]
+    return measure.ended(out, simulation.recorder.pose, goal)
 
 
 def near(run, x, reach=2.5):

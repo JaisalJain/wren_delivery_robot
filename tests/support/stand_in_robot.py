@@ -62,6 +62,8 @@ FAULTS = {
     "bad_map": "the map is 8 cm off",
     "bumps": "reports a contact now and then",
     "any_tag": "the room check says yes to every tag",
+    "sleeps_in_front": "gives up at once in front of a blockage and does not see it go",
+    "blind_at_103": "never reads the tag of room 103",
 }
 FAULT = os.environ.get("STAND_IN_FAULT", "")
 FILE = Path(os.environ.get("HOTEL_DATA_DIR", "generated/tests")) / "stand_in_robot.json"
@@ -269,7 +271,14 @@ class StandIn(Node):
         else:
             drive = self._drive().goal(p.position.x + aside, p.position.y, yaw)
         free = self._free_part(drive)
-        if self._play(handle, drive, free) and free == 1.0:
+        done = self._play(handle, drive, free)
+        if done and free < 1.0 and FAULT != "sleeps_in_front":         # stands there trying, and goes on when the way is free
+            mine, patience = self.serial, self.t + plan.RULES["blocked_path_wait_s"]
+            while self.orders.get("blocked") and self.t < patience and self.serial == mine and not handle.is_cancel_requested:
+                time.sleep(0.01)
+            if not self.orders.get("blocked") and self.serial == mine:
+                free, done = 1.0, self._play(handle, self._drive().goal(p.position.x + aside, p.position.y, yaw))
+        if done and free == 1.0:
             handle.succeed()
         elif handle.is_cancel_requested:
             handle.canceled()
@@ -306,6 +315,8 @@ class StandIn(Node):
         self._rest(0.6)
         near = [n for n, r in LAYOUT["rooms"].items() if math.dist(self.pose[:2], (r["stop"]["x"], r["stop"]["y"])) < 0.4]
         seen = self.orders.get("tags", {}).get(str(near[0]), LAYOUT["rooms"][near[0]]["tag_id"]) if near else None
+        if FAULT == "blind_at_103" and near == [103]:
+            seen = None
         right = seen is not None and (seen == LAYOUT["rooms"][room]["tag_id"] or FAULT == "any_tag")
         handle.succeed()
         return VerifyRoom.Result(verified=right, seen_tag_id=-1 if seen is None else int(seen), frames_agreed=5 if right else 0)

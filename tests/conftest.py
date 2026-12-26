@@ -17,12 +17,12 @@ def pytest_addoption(parser):
                     help="sim: the simulation; fake: hotel_delivery's fake_robot.launch.py; stand-in: tests/support/stand_in_robot.py")
     group.addoption("--service", choices=["real", "stand-in"], default="real",
                     help="stand-in: a small imitation of the delivery service, used to prove that the tests can fail")
-    group.addoption("--people", action="store_true", help="with guests walking about")
     group.addoption("--mode", choices=["navigation", "mapping"], default=None, help="start the simulation for driving (usual) or for making a map")
     group.addoption("--drive-topic", default="/cmd_vel_nav", help="where tests that steer by hand send their commands")
     group.addoption("--results", default=None, help="folder for measured numbers (default generated/test_results)")
     group.addoption("--clock", type=float, default=6.0, help="simulated seconds for each real one, stand-in robot only")
     group.addoption("--trips", type=int, default=24, help="how many trips test_trips.py makes, 8 or more so that every door is touched")
+    group.addoption("--deliveries", type=int, default=20, help="how many deliveries test_twenty_deliveries.py makes in a row")
     group.addoption("--headed", action="store_true", help="show the browser")
 
 
@@ -32,8 +32,8 @@ def options(request):
     folder = Path(get("--results") or ROOT / "generated" / "test_results")
 
     class Options:
-        world, robot, service, people, drive_topic, clock, headed, mode, trips = (get(f"--{n}") for n in (
-            "world", "robot", "service", "people", "drive-topic", "clock", "headed", "mode", "trips"))
+        world, robot, service, drive_topic, clock, headed, mode, trips, deliveries = (get(f"--{n}") for n in (
+            "world", "robot", "service", "drive-topic", "clock", "headed", "mode", "trips", "deliveries"))
         results = folder if folder.is_absolute() else ROOT / folder
     return Options
 
@@ -48,7 +48,7 @@ def _needs_the_simulator(request, options):
 def simulation(request, options):
     """A running world with the robot in its dock. A module says what it waits for with NEEDS."""
     from support.robot import Simulation
-    sim = Simulation(options.world, people=options.people, mode=options.mode or getattr(request.module, "MODE", "navigation"),
+    sim = Simulation(options.world, mode=options.mode or getattr(request.module, "MODE", "navigation"),
                      robot=options.robot, drive_topic=options.drive_topic, clock=getattr(request.module, "CLOCK", options.clock), start=getattr(request.module, "SET_DOWN_AT", None))
     sim.start(getattr(request.module, "NEEDS", ("robot", "navigation")))
     yield sim
@@ -76,11 +76,17 @@ def pytest_runtest_makereport(item, call):
 
 
 @pytest.fixture
-def keep(options, report):
-    """Saves the recording beside the results, so that a run can be judged again later."""
+def keep(request, options, report):
+    """Saves the recording beside the results, so that a run can be judged again later. A test that is cut off leaves one too."""
+    saved = []
+
     def save(run):
-        return run.save(options.results / f"{report.name}.run.json.gz")
-    return save
+        saved.append(run.save(options.results / f"{report.name}.run.json.gz"))
+        return saved[-1]
+    yield save
+    ended, source = getattr(request.node, "ended", None), request.node.funcargs.get("simulation") or request.node.funcargs.get("hotel")
+    if not saved and ended and ended.failed and source and source.recorder:
+        save(source.recorder.run())
 
 
 @pytest.fixture(scope="module")

@@ -16,6 +16,7 @@ from hotel_interfaces.action import VerifyRoom
 from lifecycle_msgs.srv import GetState
 from nav2_msgs.action import DockRobot, NavigateToPose, UndockRobot
 from rclpy.action import ActionClient
+from std_srvs.srv import Trigger
 
 from . import geometry as geo
 from .plan import CONFIG, DOCK, LAYOUT, ROOT
@@ -101,10 +102,19 @@ class Outcome:
         return f"{names.get(self.status, self.status) if self.accepted else 'refused'}{f', error {code}' if code else ''}"
 
 
+@dataclass
+class Answer:
+    """What /relocalise said, and when."""
+    success: bool
+    message: str
+    asked: float
+    answered: float
+
+
 class Simulation:
     """The whole simulation, started through the same launch file that people use."""
 
-    def __init__(self, world="plain", swap=None, people=False, mode="navigation", robot="sim", drive_topic="/cmd_vel_nav", clock=6.0, start=None):
+    def __init__(self, world="plain", swap=None, mode="navigation", robot="sim", drive_topic="/cmd_vel_nav", clock=6.0, start=None):
         if "HOTEL_SIMRUN" not in os.environ:
             raise SystemExit("Start simulator tests through tools/simrun, for example:\n"
                              "  tools/simrun trips -- python3 -m pytest tests/test_trips.py --world plain")
@@ -116,7 +126,7 @@ class Simulation:
         else:
             path = make_world(world, swap)
             self.process = Process("simulation", [
-                "ros2", "launch", "hotel_bringup", "sim.launch.py", f"world:={world}", "gui:=false", f"people:={str(people).lower()}",
+                "ros2", "launch", "hotel_bringup", "sim.launch.py", f"world:={world}", "gui:=false",
                 f"mode:={mode}", "delivery:=false", *([f"world_file:={path}"] if path else []),
                 *([f"start_pose:={start['x']} {start['y']} {math.degrees(start['yaw'])}"] if start else [])])
         self.recorder = None
@@ -130,6 +140,7 @@ class Simulation:
         self._dock = ActionClient(node, DockRobot, "/dock_robot")
         self._undock = ActionClient(node, UndockRobot, "/undock_robot")
         self._verify = ActionClient(node, VerifyRoom, "/verify_room")
+        self._find = node.create_client(Trigger, "/relocalise")
         self._wheels = node.create_publisher(Twist, self.drive_topic, 10)
         try:
             self._wait_ready(needs)
@@ -257,6 +268,19 @@ class Simulation:
     def verify(self, room, within=60):
         started, handle = self._act(self._verify, VerifyRoom.Goal(room=room))
         return self._finish(started, handle, within, "the room check")
+
+    def relocalise(self):
+        """Ask the robot to find its position by turning once round, and return straight away: a function that waits for the answer."""
+        if not self._find.wait_for_service(timeout_sec=10):
+            raise Waited("no server for /relocalise")
+        r = self.recorder
+        asked, future = r.now, self._find.call_async(Trigger.Request())
+
+        def wait(within=60):
+            r.until(future.done, within, "an answer to /relocalise")
+            r.mark("careful", [asked, r.now])           # it is asked for in front of a tag panel
+            return Answer(future.result().success, future.result().message, asked, r.now)
+        return wait
 
     @property
     def is_docked(self):

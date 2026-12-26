@@ -12,7 +12,7 @@ from hotel_interfaces.msg import Cargo, DeliveryState
 from support import measure
 from support.hotel import TRIP
 from support.people import Guest, harmless, refused
-from support.plan import DOCK, LAYOUT, RULES
+from support.plan import DOCK, DRIVES_ON, LAYOUT, RULES
 from support.recorder import LATCHED
 from support.results import at_least, at_most, exactly, true
 
@@ -174,8 +174,10 @@ def test_a_blocked_corridor_that_is_cleared(hotel, report, keep):
     hotel.recorder.wait(20)
     report.add(exactly("order while blocked", hotel.guests[room].current["status"], "on_the_way"))
     hotel.clear_corridor()
+    free = hotel.recorder.now
     hotel.until_status(room, "arrived")
-    report.add(true("stood still in front of it", True, round(stopped, 1), "a moment"))
+    report.add(true("stood still in front of it", True, round(stopped, 1), "a moment"),
+               at_most("drives on after the way is free", measure.time_to_go_on(hotel.recording(), free), DRIVES_ON, "s"))
     hotel.collect(room, order)
     hotel.until_now("DOCKED")
     report.add(exactly("the order", hotel.guests[room].current["status"], "delivered"))
@@ -284,6 +286,8 @@ def test_someone_stands_at_the_tag_panel(hotel, report, keep, leaves):
     hotel.until_now("DOCKED", within=TRIP * 2)
     run = hotel.recording()
     report.add(measure.waiting_for(run, "guest", waits, gone if leaves else began(run, "RETURNING")))
+    if leaves:
+        report.add(at_most("drives on after they have stepped aside", measure.time_to_go_on(run, run.things["guest"]["gone"]), DRIVES_ON, "s"))
     finish(hotel, report, keep)
 
 

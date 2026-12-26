@@ -23,7 +23,7 @@ class Hotel:
     def __init__(self, options, swap=None, alone=False):
         self.options, self.swap = options, swap
         self.base = f"http://127.0.0.1:{os.environ.get('HOTEL_WEB_PORT', 8080)}"
-        self.simulation = Simulation(options.world, swap=swap, people=options.people, robot=options.robot, clock=options.clock)
+        self.simulation = Simulation(options.world, swap=swap, robot=options.robot, clock=options.clock)
         if alone:
             self.simulation.process.command.append("--alone")
         self.needs = () if options.robot == "fake" else ("robot",) if alone else ("robot", "navigation")
@@ -191,8 +191,8 @@ class Hotel:
         self.until_now("DOCKED", "WAITING_FOR_LOAD")
         return order
 
-    def settle(self):
-        """Back to a quiet hotel: no trouble, no open orders, nothing in the bay, robot docked. Then forget the past."""
+    def settle(self, forget=True):
+        """Back to a quiet hotel: no trouble, no open orders, nothing in the bay, robot docked. Then forget the past, unless told not to."""
         if self.scene:
             self.scene.clear()
         elif self.options.robot == "stand-in":
@@ -214,7 +214,8 @@ class Hotel:
                 raise Waited(f"the hotel did not come to rest: {self.state}, {[(o['room'], o['status']) for o in self.staff.orders]}")
             r.wait(1.0)
         r.wait(1.0)
-        r.clear()
+        if forget:
+            r.clear()
 
     def recording(self):
         o = self.options

@@ -5,6 +5,9 @@ place that calls it, and it keeps the record of what stood where, so that distan
 """
 import math
 
+import numpy as np
+
+from . import geometry as geo
 from .plan import CONFIG, DOCK, LAYOUT, ROBOT
 
 _ACROSS = CONFIG["building"]["corridor"]["y"][1] - CONFIG["building"]["corridor"]["y"][0]
@@ -18,6 +21,7 @@ SIZES = {
     "box": (0.40, 0.40, 0.80),
     "card": (0.004, 0.30, 0.30),               # held in front of a tag
 }
+KINDS = ["box", "low_box", "suitcase"]         # the LiDAR sees the first, only the depth camera the other two
 
 
 class Scene:
@@ -80,3 +84,19 @@ def ahead(pose, distance):
     """The point that lies so far in front of the robot's front edge."""
     reach = ROBOT["length"] / 2 + distance
     return pose[0] + reach * math.cos(pose[2]), pose[1] + reach * math.sin(pose[2])
+
+
+def places(dice, room, count):
+    """Spots where something leaves room to pass, clear of every stop position and the dock. The first one lies on the way to the room."""
+    found, stops = [], [r["stop"] for r in LAYOUT["rooms"].values()]
+    while len(found) < count:
+        kind, x, y = dice.choice(KINDS), dice.uniform(7.3, 20.0 if found else min(20.0, LAYOUT["rooms"][room]["stop"]["x"] - 1.1)), dice.uniform(-0.6, 0.6)
+        size = SIZES[kind][:2]
+        if min(math.dist((x, y), (s["x"], s["y"])) for s in [*stops, DOCK["staging"]]) < 1.1 or any(abs(x - q[1]) < 2.5 for q in found):
+            continue
+        across = np.arange(-1.2, 1.2, 0.02)
+        solid = [geo.box_corners(b)[None] for b in geo.fixed_boxes()] + [geo.rectangle(x, y, 0, *size)]
+        body = geo.rectangle(across * 0 + x, across, across * 0, ROBOT["length"] + 0.6, ROBOT["width"] + 0.4)
+        if np.min([geo.polygon_distance(body, s) for s in solid], axis=0).max() > 0:
+            found.append((kind, x, y))
+    return found
