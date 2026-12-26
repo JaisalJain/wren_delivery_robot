@@ -6,7 +6,7 @@ from launch_ros.actions import Node, SetParameter
 
 
 def start(context):
-    return base(start_pose(context)) + [
+    return base(start_pose(context), strangers=False) + [
         Node(package="slam_toolbox", executable="sync_slam_toolbox_node", name="slam_toolbox", namespace="", output="screen",
              parameters=[str(SETTINGS / "slam.yaml")]),
         Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_mapping", output="screen",

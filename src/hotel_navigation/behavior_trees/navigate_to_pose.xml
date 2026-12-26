@@ -3,7 +3,8 @@
      When somebody walks the robot's way, the target is a place beside their line for a while, and then the goal again.
      When somebody stands on the goal, the target is a place a few steps before them, and there it is as if there were no path.
      When there is no path, the robot stands still, looks again, and gives up after a while, so that the delivery service can
-     decide. It never backs away or spins on its own. -->
+     decide. The same when somebody stands too near for the turn that the path begins with. The tree itself never backs away or spins; when
+     such a turn is held for long and there is room a few steps away, the smoother takes the robot there. -->
 <root BTCPP_format="4" main_tree_to_execute="DriveToPose">
   <BehaviorTree ID="DriveToPose">
     <RecoveryNode number_of_retries="12" name="TryAgain">

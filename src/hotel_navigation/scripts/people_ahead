@@ -16,6 +16,9 @@ scan without them, as /scan_still. The local costmap and the collision monitor s
 Somebody who stands on the goal itself, as a guest does who waits at the door, leaves no path to it. Then a place a few steps before
 them is given out on /wait_before_goal, and the behaviour tree drives there and waits. The tree tells the goal on /drive_goal.
 
+What is not on the map is given out on /strangers as well: while any of it is too near, the collision monitor lets the robot drive but not turn on
+the spot. /room_to_turn says which way there would be room to turn, for when it stays: metres ahead or back, and radians on the way. NaN when there is none.
+
 It also passes on the depth camera's points without those on people, as /camera/low_points. The camera is there for things below
 the LiDAR. What it marks stays until it looks there again, so a guest who walks past would leave a trail of ghosts behind.
 """
@@ -24,9 +27,12 @@ from array import array
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import PoseStamped
+from geometry_msgs.msg import PoseStamped, Twist
 from hotel_layout import config, layout
+from hotel_navigation.bringup import SIDE, STOP
+from hotel_navigation.clouds import cloud
 from hotel_navigation.matching import Matcher
+from hotel_navigation.turning import DISTANCE, circle, seen_from, way_to_room, with_next_steps
 from hotel_navigation.walkers import COUPLE, Aside, BeforeGoal, Waiting, Walkers, closed_floor, clusters, time_left
 from nav2_msgs.msg import CostmapFilterInfo
 from nav_msgs.msg import OccupancyGrid, Path
@@ -42,7 +48,6 @@ CELL = 0.05
 SOON = 7.0                  # s before the two meet: early enough to step aside, late enough not to wait for long
 DOOR_DEPTH = 0.9            # m of floor before a door that people need to come out
 BODY = 0.25                 # m, a person's radius seen from above
-DISTANCE = 0.30             # body to body, from docs/SAFETY.md
 ROOM = 0.06                 # for measuring errors, and for how well a path is followed
 NEAR = 3.5                  # m: somebody who stops nearer than this, stops in front of the robot. Further away, nothing needs a
                             # person's distance yet: two such rings can close a corridor that is free when the robot gets there
@@ -52,6 +57,7 @@ REACH = 9.0
 LOW, HIGH = 0.05, 0.62      # m: the heights that the depth camera is there for
 GHOST = 0.40                # m around a person that belongs to them
 PAUSE = 1.3                 # m around them that is closed for a moment, which is the whole width of a corridor
+AT_GOAL = 0.3               # m: here the robot is to stay, and does not look for room elsewhere
 
 
 class PeopleAhead(Node):
@@ -71,6 +77,8 @@ class PeopleAhead(Node):
         self.wall = self.create_publisher(Path, "/step_aside", 1)
         self.goal, self.before, self.was_at, self.told = None, None, None, None
         self.place = self.create_publisher(Path, "/wait_before_goal", 1)
+        self.strangers = self.create_publisher(PointCloud2, "/strangers", qos_profile_sensor_data)
+        self.room = self.create_publisher(Twist, "/room_to_turn", 1)
         self.mask = self.create_publisher(OccupancyGrid, "/people_mask", latched)
         self.info = self.create_publisher(CostmapFilterInfo, "/people_info", latched)
         x, y = np.array(layout()["outline"]).T
@@ -114,7 +122,7 @@ class PeopleAhead(Node):
                 k["y1"] += DOOR_DEPTH
             doors.append(k)
         self.aside = Aside(self.matcher.from_wall, self.robot, doors, self.side, BODY)
-        self.before = BeforeGoal(self.matcher.from_wall, self.robot, doors, self.around + self.robot["turning_radius"] + 0.08)
+        self.before = BeforeGoal(self.matcher.from_wall, self.robot, doors, circle(self.robot) + 0.02)
 
     def on_goal(self, m):
         self.goal = (m.pose.position.x, m.pose.position.y)
@@ -176,6 +184,18 @@ class PeopleAhead(Node):
             path.poses.append(p)
         return path
 
+    def room_to_turn(self, stamp, points, on_floor, robot):
+        """Tells the collision monitor what must have gone before the robot turns, and the smoother where else it could."""
+        there = seen_from(with_next_steps(on_floor, self.walkers.stepping()), robot)
+        near = there[np.hypot(*there.T) < NEAR]
+        self.strangers.publish(cloud(np.column_stack([near, np.full(len(near), 0.5)]), "base_footprint", stamp))
+        way = way_to_room(self.robot, near, seen_from(points, robot), STOP + 0.03, SIDE)
+        if way != (0.0, 0.0) and self.goal and math.dist(self.goal, robot[:2]) < AT_GOAL:
+            way = None
+        there = Twist()
+        there.linear.x, there.angular.z = way or (math.nan, 0.0)
+        self.room.publish(there)
+
     def on_scan(self, m):
         if self.matcher is None:
             return
@@ -196,13 +216,14 @@ class PeopleAhead(Node):
         now = stamp.nanoseconds * 1e-9
         on_floor = points[self.matcher.on_open_floor(points)]
         self.walkers.see(now, on_floor, (x, y))
+        yaw = b + a                                     # the LiDAR looks the way the robot does
+        self.room_to_turn(m.header.stamp, points, on_floor, (x, y, yaw))
         people = np.array([w[:2] for w in self.walkers.walking()]).reshape(-1, 2)
         if len(people):
             on_them = np.hypot(points[:, None, 0] - people[None, :, 0], points[:, None, 1] - people[None, :, 1]).min(axis=1) < 0.5
             r = r.copy()
             r[np.flatnonzero(ok)[on_them]] = np.nan             # neither an obstacle nor free floor
             m.ranges = array("f", r.astype(np.float32).tobytes())
-        yaw = b + a                                     # the LiDAR looks the way the robot does
         if self.before:                                 # before the costmap hears of them, or the tree would find no path first
             self.wait_before_goal(now, on_floor, (x, y, yaw))
         self.still.publish(m)

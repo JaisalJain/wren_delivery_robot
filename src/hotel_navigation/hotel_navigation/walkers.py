@@ -112,6 +112,17 @@ class Walkers:
                 out.append((x, y, way, math.hypot(vx, vy)))
         return out
 
+    def stepping(self, within=0.25, least=0.2):
+        """x, y, direction and speed of everything that has moved in the last two or three scans. Quick rather than sure: for a robot that
+        stands on one spot, where somebody has only a step to go and a false alarm costs nothing."""
+        out = []
+        for k in self.tracks:
+            t, x, y = k.seen[-1]
+            t0, x0, y0 = next(s for s in k.seen if t - s[0] <= within)
+            if t > t0 and math.hypot(x - x0, y - y0) > least * (t - t0):
+                out.append((x, y, math.atan2(y - y0, x - x0), math.hypot(x - x0, y - y0) / (t - t0)))
+        return out
+
     def just_stopped(self, t, within=2.0):
         """x, y of everybody who was walking until a moment ago and stands now. Not to know somebody's pace is not enough:
         that happens when they walk past and the scan sees another side of them."""

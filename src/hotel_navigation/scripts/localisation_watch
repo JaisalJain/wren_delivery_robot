@@ -8,7 +8,8 @@ searched in any case: a robot 20 cm too far along a corridor still sees most of 
 suitcases near the robot do not set it off, because no other position fits them better.
 
 /relocalise (std_srvs/Trigger) does the same on request, within 2 m and in every direction, and if nothing fits there, on the
-whole floor. Then it turns the robot once on the spot, and answers when the position has settled.
+whole floor. Then it turns the robot once on the spot, and answers when the position has settled. While somebody stands too near, the
+collision monitor holds the turn; if they stay, the answer is no.
 """
 import math
 import threading
@@ -35,6 +36,8 @@ BETTER = 0.15           # a new position must fit so much better than the old on
 SCANS = 2
 SLID, GAIN = 0.07, 0.10 # m, and share of the scan within 5 cm of the map. At the true position a search gains 0.00; 10 cm beside it, 0.16
 EVERY = 5               # scans between two looks at the closest surroundings
+PATIENCE = 12.0         # s without getting any further round before the turn is given up
+SILENT = "the LiDAR is silent"
 
 
 def inverse(a):
@@ -74,7 +77,7 @@ class LocalisationWatch(Node):
 
     def look(self):
         """The newest scan that can be placed: its points around the robot, where the robot believed to be, and when."""
-        for m in reversed(self.scans):
+        for m in reversed(list(self.scans)):            # the other thread adds to them meanwhile
             stamp = Time.from_msg(m.header.stamp)
             try:
                 pose = compose(self.frame("map", "odom", Time()), self.frame("odom", "base_footprint", stamp))
@@ -141,7 +144,11 @@ class LocalisationWatch(Node):
 
     def on_request(self, _, answer):
         with self.busy:
-            answer.success, answer.message = self.relocalise()
+            try:
+                answer.success, answer.message = self.relocalise()
+            except Exception as problem:                # noqa: BLE001  whatever it is, the next request must find somebody here
+                self.get_logger().error(f"could not look for the position: {problem!r}")
+                answer.success, answer.message = False, f"could not look for the position: {problem}"
         self.get_logger().info(f"asked to find the position again: {answer.message}")
         return answer
 
@@ -155,7 +162,7 @@ class LocalisationWatch(Node):
             return False, "no map or no LiDAR yet"
         seen = self.look()
         if seen is None:
-            return False, "the robot's position is not known at all yet"
+            return False, SILENT if self.now - Time.from_msg(self.scans[-1].header.stamp).nanoseconds * 1e-9 > 1.0 else "the robot's position is not known at all yet"
         points, pose, stamp = seen
         found = self.matcher.find(points, pose, 2.0, math.pi)
         if self.matcher.fit(points, found) < FITS:
@@ -163,27 +170,31 @@ class LocalisationWatch(Node):
         if self.matcher.fit(points, found) >= FITS:
             self.tell(found, stamp)
         self.pause(0.5)
-        self.turn_once()
+        turned = self.turn_once()
         good, last = 0, None
         for _ in range(30):                         # settled: AMCL and the scan agree, three times running
             self.pause(0.2)
-            points, pose, stamp = self.look()
+            seen = self.look()
+            if seen is None or self.now - Time.from_msg(seen[2]).nanoseconds * 1e-9 > 1.0:
+                return False, SILENT
+            points, pose, stamp = seen
             found = self.matcher.find(points, pose, 0.3, math.radians(6))
             fit, apart = self.matcher.fit(points, pose), math.dist(found[:2], pose[:2])
-            turned = abs(math.degrees(math.remainder(found[2] - pose[2], math.tau)))
-            last = f"{100 * fit:.0f} % of the scan fits the map, {100 * apart:.0f} cm and {turned:.1f} degrees from the best match"
-            good = good + 1 if fit >= FITS and apart < 0.05 and turned < 2 else 0
+            askew = abs(math.degrees(math.remainder(found[2] - pose[2], math.tau)))
+            last = f"{100 * fit:.0f} % of the scan fits the map, {100 * apart:.0f} cm and {askew:.1f} degrees from the best match"
+            good = good + 1 if fit >= FITS and apart < 0.05 and askew < 2 else 0
             if good >= 3:
-                return True, last
+                return turned, last if turned else f"no room to turn on the spot; {last}"
             if not good:
                 self.correct(points, pose, stamp, fit, reach=1.0, turn=math.radians(20))
         return False, last
 
     def turn_once(self, speed=0.5):
-        """Once round, by the EKF. Gives up when something is so close that the robot is not allowed to turn."""
+        """Once round, by the EKF. True when it got round. Something close by holds the turn; if it stays, the robot gives up."""
         yaw = lambda: self.frame("odom", "base_footprint", Time())[2]
         turned, before, end = 0.0, yaw(), self.now + 2.5 * math.tau / speed
-        while turned < math.tau and self.now < end:
+        furthest, at, wall = 0.0, self.now, time.monotonic() + 25 * math.tau / speed    # the clock may stand still
+        while turned < math.tau and self.now < end and self.now - at < PATIENCE and time.monotonic() < wall:
             order = Twist()
             order.angular.z = min(speed, 0.1 + 1.0 * (math.tau - turned))
             self.wheels.publish(order)
@@ -191,8 +202,11 @@ class LocalisationWatch(Node):
             here = yaw()
             turned += math.remainder(here - before, math.tau)
             before = here
+            if turned > furthest + 0.05:
+                furthest, at = turned, self.now
         self.wheels.publish(Twist())
         self.pause(0.6)
+        return turned >= math.tau
 
 
 def main():
@@ -209,11 +223,14 @@ def main():
             asked.spin()
         except ExternalShutdownException:
             pass
-    threading.Thread(target=serve, daemon=True).start()
+    service = threading.Thread(target=serve, daemon=True)
+    service.start()
     try:
         looking.spin()
     except (KeyboardInterrupt, ExternalShutdownException):
         pass
+    asked.shutdown(timeout_sec=1.0)                     # a thread still in ROS when Python ends would abort the program
+    service.join(timeout=1.0)
 
 
 if __name__ == "__main__":

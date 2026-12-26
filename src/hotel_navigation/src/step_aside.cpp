@@ -6,7 +6,9 @@
 //   PathAside     takes that path as it is. Fails when there is none.
 //   PathLeadsTo   succeeds when the present path ends at {target}
 //   UntilArrived  goes round a drive. A drive that ends somewhere else than at {goal} has only led aside: it waits there until
-//                 there is a path that leads on, and drives again. So standing aside can never be reported as an arrival.
+//                 there is a path that leads on, and drives again. So standing aside can never be reported as an arrival. When
+//                 the smoother says on /cannot_turn that somebody stands too near for a turn and there is no room for it elsewhere,
+//                 the drive has failed, like one without a path.
 #include <cmath>
 #include <map>
 #include <memory>
@@ -20,6 +22,7 @@
 #include <nav2_util/robot_utils.hpp>
 #include <nav_msgs/msg/path.hpp>
 #include <rclcpp/rclcpp.hpp>
+#include <std_msgs/msg/empty.hpp>
 #include <tf2_ros/buffer.h>
 
 using geometry_msgs::msg::PoseStamped;
@@ -33,7 +36,8 @@ double apart(const PoseStamped & a, const PoseStamped & b)
   return std::hypot(a.pose.position.x - b.pose.position.x, a.pose.position.y - b.pose.position.y);
 }
 
-// The latest request on a topic, if it is fresh. One subscription for the whole tree.
+// The latest word on a topic, if it is fresh. One subscription for the whole tree.
+template<class Message = Path>
 class Request
 {
 public:
@@ -54,14 +58,19 @@ public:
     executor_.add_callback_group(group_, node->get_node_base_interface());
     rclcpp::SubscriptionOptions options;
     options.callback_group = group_;
-    listener_ = node->create_subscription<Path>(
-      topic, 1, [this](const Path & m) {last_ = m; at_ = node_->now();}, options);
+    listener_ = node->create_subscription<Message>(
+      topic, 1, [this](const Message & m) {last_ = m; at_ = node_->now();}, options);
+  }
+
+  bool fresh(double seconds = 0.8)
+  {
+    executor_.spin_some();
+    return at_.nanoseconds() != 0 && (node_->now() - at_).seconds() <= seconds;
   }
 
   bool get(Path & path)
   {
-    executor_.spin_some();
-    if (at_.nanoseconds() == 0 || (node_->now() - at_).seconds() > 0.8) {
+    if (!fresh()) {
       return false;
     }
     path = last_;
@@ -72,8 +81,8 @@ private:
   rclcpp::Node::SharedPtr node_;
   rclcpp::CallbackGroup::SharedPtr group_;
   rclcpp::executors::SingleThreadedExecutor executor_;
-  rclcpp::Subscription<Path>::SharedPtr listener_;
-  Path last_;
+  typename rclcpp::Subscription<Message>::SharedPtr listener_;
+  Message last_;
   rclcpp::Time at_{0, 0, RCL_ROS_TIME};
 };
 
@@ -81,7 +90,7 @@ class WhereTo : public BT::SyncActionNode
 {
 public:
   WhereTo(const std::string & name, const BT::NodeConfig & config)
-  : BT::SyncActionNode(name, config), aside_(Request::of(config)), before_goal_(Request::of(config, "/wait_before_goal")),
+  : BT::SyncActionNode(name, config), aside_(Request<>::of(config)), before_goal_(Request<>::of(config, "/wait_before_goal")),
     tf_(config.blackboard->get<std::shared_ptr<tf2_ros::Buffer>>("tf_buffer")),
     tell_(config.blackboard->get<rclcpp::Node::SharedPtr>("node")->create_publisher<PoseStamped>(
         "/drive_goal", rclcpp::QoS(1).transient_local())) {}
@@ -120,7 +129,7 @@ public:
   }
 
 private:
-  std::shared_ptr<Request> aside_, before_goal_;
+  std::shared_ptr<Request<>> aside_, before_goal_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   rclcpp::Publisher<PoseStamped>::SharedPtr tell_;
 };
@@ -129,7 +138,7 @@ class PathAside : public BT::SyncActionNode
 {
 public:
   PathAside(const std::string & name, const BT::NodeConfig & config)
-  : BT::SyncActionNode(name, config), request_(Request::of(config)) {}
+  : BT::SyncActionNode(name, config), request_(Request<>::of(config)) {}
 
   static BT::PortsList providedPorts() {return {BT::OutputPort<Path>("path")};}
 
@@ -144,7 +153,7 @@ public:
   }
 
 private:
-  std::shared_ptr<Request> request_;
+  std::shared_ptr<Request<>> request_;
 };
 
 class PathLeadsTo : public BT::ConditionNode
@@ -171,7 +180,7 @@ class UntilArrived : public BT::DecoratorNode
 {
 public:
   UntilArrived(const std::string & name, const BT::NodeConfig & config)
-  : BT::DecoratorNode(name, config),
+  : BT::DecoratorNode(name, config), cannot_turn_(Request<std_msgs::msg::Empty>::of(config, "/cannot_turn")),
     tf_(config.blackboard->get<std::shared_ptr<tf2_ros::Buffer>>("tf_buffer")) {}
 
   static BT::PortsList providedPorts()
@@ -193,6 +202,9 @@ public:
         return BT::NodeStatus::RUNNING;
       }
       aside_ = false;
+    }
+    if (cannot_turn_->fresh(0.3)) {
+      return fail();
     }
     const auto drive = child_node_->executeTick();
     if (drive == BT::NodeStatus::SUCCESS) {
@@ -232,6 +244,7 @@ private:
     return BT::NodeStatus::FAILURE;
   }
 
+  std::shared_ptr<Request<std_msgs::msg::Empty>> cannot_turn_;
   std::shared_ptr<tf2_ros::Buffer> tf_;
   bool aside_{false};
 };

@@ -1,4 +1,4 @@
-# The last word on every speed command. The zones around the body come from the floor plan's robot, in base.launch.py.
+# The last word on every speed command. The zones around the body come from the floor plan's robot, in bringup.py.
 collision_monitor:
   ros__parameters:
     base_frame_id: base_footprint
@@ -11,7 +11,7 @@ collision_monitor:
     # It never falls silent while it holds the robot. The smoother listens to its zeros; without them it would build up
     # speed in vain and jump off with it (1.0 m/s2, measured) once the way is free.
     stop_pub_timeout: 1.0e6
-    observation_sources: [scan, points, furniture]
+    # observation_sources is in bringup.py, with the zones
     # No LiDAR, no driving. The limit is 0.5 s; the message and the command after it take their own few hundredths.
     scan:
       type: scan
@@ -34,4 +34,13 @@ collision_monitor:
       min_height: 0.05
       max_height: 0.62
       source_timeout: 0.0
+      enabled: true
+    # What the LiDAR sees and the map does not show, from people_ahead. It holds only turns on the spot. When nobody says what stands
+    # there, the robot stands as well.
+    strangers:
+      type: pointcloud
+      topic: /strangers
+      min_height: 0.0
+      max_height: 1.0
+      source_timeout: 1.0
       enabled: true
