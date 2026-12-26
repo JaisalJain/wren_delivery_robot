@@ -96,10 +96,10 @@ def bed(coll):
     for k, (stuff, side, thick, x, y, z, back, turn, spin) in enumerate((
             (COTTON, (.845, .34), .160, -.422, -.205, .640, 32, 0, .6), (COTTON, (.845, .34), .160, .422, -.207, .640, 32, 0, -.5),
             (COTTON, (.858, .37), .185, -.4185, -.3625, .628, 85, 0, 0), (COTTON, (.858, .37), .185, .4185, -.3625, .628, 85, 0, 0),
-            ("fabric_mohair_moss", (.40, .222), .135, 0, -.4760, .672, 0, 0, 0))):
+            ("fabric_mohair_moss", (.42, .230), .150, 0, -.4700, .660, 0, 0, 0))):
         w = soft.Cloth(f"pillow{k}", True)
         bow = lambda p, d=side[1], s=side[0]: p - np.stack([0 * p[..., 0], 0 * p[..., 0], .10 * p[..., 1] ** 2 / d + .05 * p[..., 0] ** 2 / s + soft.dent(p, .02, .03, (.13, .10), .012)], -1)
-        w.pillow(w, soft.leaning((x, y, z), back, turn, spin), *side, thick, 90 + k, bow, rows=6, per_m=26, pipe=.0026, fold=.0075, full=.40, pinch=.018)
+        w.pillow(w, soft.leaning((x, y, z), back, turn, spin), *side, thick, 90 + k, None if k == 4 else bow, rows=6, per_m=26, pipe=.0026, fold=.0075, full=.40, pinch=.018)
         w.make(f"bed_pillow_{k + 1}", coll, [soft.fabric(stuff)], 80, weigh=False)
     wood.make("bed_frame", coll, [kit.hm.load("walnut_solid")["walnut_solid"]], 40)
     linen.make("bed_headboard", coll, [soft.fabric("fabric_linen_curtain")], 60, weigh=False)
