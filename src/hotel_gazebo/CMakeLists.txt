@@ -41,7 +41,12 @@ install(TARGETS hotel_thing hotel_display DESTINATION lib/${PROJECT_NAME}/plugin
 ament_python_install_package(hotel_gazebo)
 
 install(DIRECTORY launch config DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS scripts/battery scripts/check_exterior scripts/check_robot scripts/display scripts/hotel_world
-  scripts/scene DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/battery scripts/check_exterior scripts/check_robot scripts/display scripts/gazebo
+  scripts/hotel_world scripts/scene DESTINATION lib/${PROJECT_NAME})
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_pytest REQUIRED)
+  ament_add_pytest_test(gazebo test/test_gazebo.py)
+endif()
 
 ament_package()

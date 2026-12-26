@@ -13,7 +13,7 @@ import json
 import sys
 from pathlib import Path
 
-from hotel_description.looks import MARK, visual
+from hotel_description.looks import MARK, address, visual
 from hotel_layout import ROOT, config, layout
 
 sys.path.insert(0, str(ROOT / "tools"))
@@ -34,7 +34,7 @@ def without(kind, text):
 def glowing_tag(name, number, place, d, cfg, glow):
     """The plain world's printed tag, without its panel, which is among the meshes. It glows by itself: no lamp falls on it."""
     printed = without("visual", tag(name, number, place, d, cfg))
-    picture = (ROOT / "assets" / "tags" / f"tag36h11_{number}.png").as_uri()
+    picture = address(ROOT / "assets" / "tags" / f"tag36h11_{number}.png")
     printed = printed.replace("<pbr>", f"<emissive>{rgb(glow)}</emissive><pbr>").replace(
         "</albedo_map>", f"</albedo_map><emissive_map>{picture}</emissive_map>")
     return printed.replace("<geometry>", "<cast_shadows>false</cast_shadows><geometry>", 1)

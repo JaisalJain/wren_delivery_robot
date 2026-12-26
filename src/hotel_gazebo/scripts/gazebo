@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Runs Gazebo, and takes it along when it ends, however that comes about.
+
+    ros2 run hotel_gazebo gazebo WORLD.sdf [--window]
+
+`gz sim` puts its server and its window into process groups of their own, and Ruby, in which both run, takes no notice of a closed terminal.
+So both would go on for ever, and the next start would meet the old world. Here they are started one by one. Ctrl+C, or the end of the
+launch file, lets them end by themselves for a moment; a closed terminal ends them at once. When one of the two ends, so does the other.
+"""
+import argparse
+import ctypes
+import os
+import signal
+import subprocess
+import sys
+import time
+
+PATIENCE = 4.0                  # s to end by themselves; ros2 launch gets impatient after 5
+WHEN_PARENT_ENDS = 1            # PR_SET_PDEATHSIG
+
+system = ctypes.CDLL(None)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("world", help="the world file")
+    ap.add_argument("--window", action="store_true", help="open Gazebo's window too")
+    args = ap.parse_args()
+
+    asked = []
+    for number in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        if number != signal.SIGHUP or signal.getsignal(number) != signal.SIG_IGN:           # started with nohup: it is to stay
+            signal.signal(number, lambda number, _: asked.append(number))
+    parent = os.getppid()
+    system.prctl(WHEN_PARENT_ENDS, signal.SIGTERM)
+    if os.getppid() != parent:                                      # it ended just before
+        return 1
+    parts = [["-s", "-r", args.world] + ([] if args.window else ["--headless-rendering"])] + ([["-g"]] if args.window else [])
+    running = [subprocess.Popen(["gz", "sim", *part, "--force-version", "8"],
+                                preexec_fn=lambda: system.prctl(WHEN_PARENT_ENDS, signal.SIGKILL)) for part in parts]
+    alive = lambda: [p for p in running if p.poll() is None]
+    while not asked and len(alive()) == len(running):
+        time.sleep(0.1)
+    for p in alive():
+        p.send_signal(signal.SIGINT)
+    end = time.monotonic() + PATIENCE
+    while alive() and signal.SIGHUP not in asked and time.monotonic() < end:
+        time.sleep(0.05)
+    for p in alive():
+        p.kill()
+    codes = [p.wait() for p in running]
+    return 0 if asked else max(map(abs, codes))
+
+
+if __name__ == "__main__":
+    sys.exit(main())

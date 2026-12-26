@@ -12,6 +12,7 @@ import argparse
 import math
 import sys
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from layout import ROOT, derive, load  # noqa: E402
@@ -37,7 +38,7 @@ def tag(name, tag_id, t, d, cfg):
     w, h, thick = cfg["tags"]["panel_width"], cfg["tags"]["panel_height"], cfg["tags"]["panel_depth"]
     c, s = math.cos(t["facing"]), math.sin(t["facing"])
     printed = d["tag_size"] * 10 / 8     # the image is 10 cells wide, the black square is 8 of them
-    png = (ROOT / "assets" / "tags" / f"tag36h11_{tag_id}.png").as_uri()
+    png = "file://" + escape(str(ROOT / "assets" / "tags" / f"tag36h11_{tag_id}.png"))      # not as_uri(): Gazebo does not read %20
     return (f'<visual name="{name}_panel"><pose>{t["x"] - c * (thick / 2 + 0.0005):.4f} {t["y"] - s * (thick / 2 + 0.0005):.4f} {t["z"]} 0 0 {t["facing"]:.5f}</pose>'
             f'<geometry><box><size>{thick} {w} {h}</size></box></geometry>{material(WHITE)}</visual>'
             f'<visual name="{name}_tag"><pose>{t["x"]:.4f} {t["y"]:.4f} {t["z"]} 0 0 {t["facing"]:.5f}</pose>'

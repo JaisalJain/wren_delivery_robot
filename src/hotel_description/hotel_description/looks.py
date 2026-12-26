@@ -7,6 +7,7 @@ the colour keys keeps the materials inside its mesh file.
 import json
 import re
 from pathlib import Path
+from xml.sax.saxutils import escape
 
 from hotel_layout import ROOT
 
@@ -16,11 +17,16 @@ MARK = "Meshes: "                # in a hotel's world file, followed by the mani
 LIGHT_BAND = "light_band"       # the visual that shows Wren's state
 
 
+def address(path):
+    """A file as Gazebo wants to have it. Spaces stay spaces: it does not read %20, and refuses the whole world."""
+    return "file://" + escape(str(path))
+
+
 def _uri(path):
     path = ROOT / path
     if not path.is_file():
         raise FileNotFoundError(f"{path} is missing")
-    return path.as_uri()
+    return address(path)
 
 
 def _rgb(colour):
@@ -77,7 +83,7 @@ def plain_exterior(folder="assets/robot"):
 def exterior_for(world):
     """The exterior that belongs in this world file."""
     with open(world) as file:
-        found = re.search(MARK + r"(\S+)", file.read(1000))
+        found = re.search(MARK + r"(.+?) -->", file.read(1000))         # its folders may have spaces in their names
     return hotel_exterior(found[1]) if found else plain_exterior()
 
 
