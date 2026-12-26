@@ -636,12 +636,12 @@ def test_live_updates(rig):
     away = [m for _, m in messages if m["order"] and m["robot"]["state"] == "TRAVELLING"]
     assert all(m["eta_s"] is not None and m["distance_remaining"] is not None for m in away)
     assert away[0]["distance_remaining"] > 10 > 1 > away[-1]["distance_remaining"]
-    # Just after a start nobody knows yet where the robot is. From the moment it leaves, the page always does.
+    # Just after its own start the gateway does not know yet where the robot is. It has to within a moment, and from then on always.
     places = [(m["robot"]["x"], m["robot"]["y"]) for _, m in messages]
     unknown = [n for n, (x, _) in enumerate(places) if x is None]
     print(f"messages without a position: {len(unknown)}, all at the start: {unknown == list(range(len(unknown)))}")
     assert unknown == list(range(len(unknown)))
-    assert not any(messages[n][1]["robot"]["state"] not in ("DOCKED", "WAITING_FOR_LOAD") for n in unknown)
+    assert messages[len(unknown)][0] - messages[0][0] < 1.5
     places = places[len(unknown):]
     jumps = [math.hypot(b[0] - a[0], b[1] - a[1]) for a, b in zip(places, places[1:])]
     assert max(jumps) < 0.6 * r.speed * 0.45
