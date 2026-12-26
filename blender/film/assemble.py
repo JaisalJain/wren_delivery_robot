@@ -19,7 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SERIF = "/usr/share/fonts/opentype/linux-libertine/LinLibertine_DR.otf"
 TITLE_SECONDS, FADE = 2.3, 1.1   # the name comes this long before the last picture, and takes this long to appear
 HOLD, TO_BLACK, BLACK = 1.2, .5, .1    # seconds
-MIDDLE = .37, .29              # where the name stands, as shares of the width and height
+MIDDLE = .31, .29              # where the name stands, as shares of the width and height
 
 
 def title(words, size, path):
