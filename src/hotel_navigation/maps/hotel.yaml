@@ -3,7 +3,7 @@ mode: trinary
 resolution: 0.02
 origin:
 - -0.12
-- -3.6
+- -6.8
 - 0.0
 negate: 0
 occupied_thresh: 0.65
