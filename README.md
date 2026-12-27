@@ -303,14 +303,13 @@ pgrep -af "gz sim"      # prints nothing when Gazebo has ended
 
 Positions are the simulator's true ones, not the robot's own estimate.
 
-<!-- results: put the final numbers here -->
-
 | In the finished hotel | Measured | Limit |
 | --- | --- | --- |
 | Trips to all eight doors | 12 of 12 arrived | all |
-| Distance from the right place at the door, worst | 2.1 cm, 0.7° | 5 cm, 3° |
-| Dockings from ten different places | 10 of 10, worst 0.9 cm and 2.2° | 2 cm, 3° |
+| Distance from the right place at the door, worst | 2.3 cm, 0.7° | 5 cm, 3° |
+| Dockings from ten different places | 10 of 10, worst 0.9 cm and 2.6° | 2 cm, 3° |
 | Orders through the web pages, one for each room | 8 of 8 delivered | all |
+| Orders where something goes wrong: a blocked way, a tag that cannot be read, cancelling, double taps, two iPads | 17 of 17 as intended | all |
 | Seventeen situations with suitcases, trolleys, people, a silent LiDAR and a shove | 17 of 17 passed | all |
 | Closest to a person while moving | 0.33 m | 0.30 m |
 | Contacts with anything in all of these | 0 | 0 |
@@ -320,8 +319,6 @@ Positions are the simulator's true ones, not the robot's own estimate.
 | --- | --- | --- |
 | Arrivals announced at a wrong door, with two tags exchanged | 0 | 0 |
 | Orders lost when the service is stopped in the middle of a delivery | 0 of 7 | 0 |
-
-<!-- end of results -->
 
 ## Credits and licences
 
