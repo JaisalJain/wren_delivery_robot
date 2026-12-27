@@ -23,42 +23,9 @@
 #include <rclcpp/rclcpp.hpp>
 #include <std_msgs/msg/empty.hpp>
 
+#include "axis.hpp"
+
 using geometry_msgs::msg::Twist;
-
-// One speed, forward or turning, on its way to what was asked for
-class Axis
-{
-public:
-  double speed{0.0};
-  double accel{0.4}, decel{0.6}, jerk{2.0};
-
-  double step(double target, double dt)
-  {
-    const double error = target - speed;
-    // Speeding up means moving away from zero. Passing through zero counts as slowing down until it is reached.
-    const bool faster = std::abs(target) > std::abs(speed) && target * speed >= 0.0;
-    // Ease out as well as in: arrive at the wanted speed with no acceleration left
-    double wanted = std::min(faster ? accel : decel, std::sqrt(2.0 * jerk * std::abs(error)));
-    wanted = std::copysign(wanted, error);
-    change_ += std::clamp(wanted - change_, -jerk * dt, jerk * dt);
-    if (std::abs(change_ * dt) >= std::abs(error) && change_ * error >= 0.0) {
-      speed = target;
-      change_ = 0.0;
-    } else {
-      speed += change_ * dt;
-    }
-    return speed;
-  }
-
-  void hold(double at)
-  {
-    speed = at;
-    change_ = 0.0;
-  }
-
-private:
-  double change_{0.0};
-};
 
 class VelocitySmoother : public rclcpp::Node
 {

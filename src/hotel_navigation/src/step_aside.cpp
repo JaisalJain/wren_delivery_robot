@@ -68,6 +68,13 @@ public:
     return at_.nanoseconds() != 0 && (node_->now() - at_).seconds() <= seconds;
   }
 
+  // Nobody listens between two drives, so what was said last in the one before still waits to be read, and would seem new
+  void forget()
+  {
+    executor_.spin_some();
+    at_ = rclcpp::Time(0, 0, RCL_ROS_TIME);
+  }
+
   bool get(Path & path)
   {
     if (!fresh()) {
@@ -203,7 +210,9 @@ public:
       }
       aside_ = false;
     }
-    if (cannot_turn_->fresh(0.3)) {
+    if (child_node_->status() == BT::NodeStatus::IDLE) {        // a new drive
+      cannot_turn_->forget();
+    } else if (cannot_turn_->fresh(0.3)) {
       return fail();
     }
     const auto drive = child_node_->executeTick();
