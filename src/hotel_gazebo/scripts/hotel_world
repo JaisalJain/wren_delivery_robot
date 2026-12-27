@@ -61,7 +61,7 @@ def build(manifest, swap=None):
 <physics name="p" type="ignored"><max_step_size>0.004</max_step_size><real_time_factor>1.0</real_time_factor></physics>
 {systems}<plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
 <!-- No lamps: their light is baked into the meshes, and a lamp here would be added to it -->
-<scene><ambient>{rgb(looks["ambient"])}</ambient><background>{rgb(looks["background"])}</background><shadows>false</shadows></scene>
+<scene><ambient>{rgb(looks["ambient"])}</ambient><background>{rgb(looks["background"])}</background><shadows>false</shadows><grid>false</grid></scene>
 <model name="hotel_looks"><static>true</static><link name="l">
 {chr(10).join(seen + tags)}
 </link></model>

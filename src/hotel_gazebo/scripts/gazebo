@@ -13,12 +13,33 @@ import os
 import signal
 import subprocess
 import sys
+import threading
 import time
+from pathlib import Path
+
+from ament_index_python.packages import get_package_share_directory
 
 PATIENCE = 4.0                  # s to end by themselves; ros2 launch gets impatient after 5
 WHEN_PARENT_ENDS = 1            # PR_SET_PDEATHSIG
 
+BEHIND = "x: -2.6, y: 0.0, z: 1.5"        # m from the robot, in its own directions: below the ceiling, and inside the corridor
+
+WINDOW = Path(get_package_share_directory("hotel_gazebo")) / "config" / "window.config"
+
 system = ctypes.CDLL(None)
+
+
+def follow(robot="wren", seconds=30):
+    """Lets the window's view follow the robot. The window says yes before the robot has been drawn, and then nothing comes of it, so this is
+    asked again for a while. Esc in the window stops following."""
+    ask = lambda service, kind, request: subprocess.run(
+        ["gz", "service", "-s", service, "--reqtype", f"gz.msgs.{kind}", "--reptype", "gz.msgs.Boolean", "--timeout", "1000", "--req", request],
+        capture_output=True, text=True).stdout.strip() == "data: true"
+    end = None
+    while end is None or time.monotonic() < end:
+        if ask("/gui/follow", "StringMsg", f'data: "{robot}"') and ask("/gui/follow/offset", "Vector3d", BEHIND) and end is None:
+            end = time.monotonic() + seconds
+        time.sleep(2.0)
 
 
 def main():
@@ -35,10 +56,12 @@ def main():
     system.prctl(WHEN_PARENT_ENDS, signal.SIGTERM)
     if os.getppid() != parent:                                      # it ended just before
         return 1
-    parts = [["-s", "-r", args.world] + ([] if args.window else ["--headless-rendering"])] + ([["-g"]] if args.window else [])
+    parts = [["-s", "-r", args.world] + ([] if args.window else ["--headless-rendering"])] + ([["-g", "--gui-config", str(WINDOW)]] if args.window else [])
     running = [subprocess.Popen(["gz", "sim", *part, "--force-version", "8"],
                                 preexec_fn=lambda: system.prctl(WHEN_PARENT_ENDS, signal.SIGKILL)) for part in parts]
     alive = lambda: [p for p in running if p.poll() is None]
+    if args.window:
+        threading.Thread(target=follow, daemon=True).start()
     while not asked and len(alive()) == len(running):
         time.sleep(0.1)
     for p in alive():

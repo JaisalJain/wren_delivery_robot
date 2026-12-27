@@ -64,7 +64,7 @@ def build(cfg, swap=None):
 <sdf version="1.9"><world name="hotel">
 <physics name="p" type="ignored"><max_step_size>0.004</max_step_size><real_time_factor>1.0</real_time_factor></physics>
 {systems}<plugin filename="gz-sim-sensors-system" name="gz::sim::systems::Sensors"><render_engine>ogre2</render_engine></plugin>
-<scene><ambient>0.7 0.7 0.7 1</ambient><background>0.9 0.9 0.88 1</background><shadows>false</shadows></scene>
+<scene><ambient>0.7 0.7 0.7 1</ambient><background>0.9 0.9 0.88 1</background><shadows>false</shadows><grid>false</grid></scene>
 <light type="directional" name="light"><pose>0 0 10 0 0 0</pose><diffuse>0.6 0.6 0.6 1</diffuse><specular>0.1 0.1 0.1 1</specular><direction>-0.3 0.2 -0.9</direction></light>
 <model name="floor"><static>true</static><link name="l"><collision name="c"><geometry><plane><normal>0 0 1</normal><size>80 60</size></plane></geometry></collision>
 <visual name="v"><geometry><plane><normal>0 0 1</normal><size>80 60</size></plane></geometry>{material(FLOOR)}</visual></link></model>
