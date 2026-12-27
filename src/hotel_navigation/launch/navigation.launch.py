@@ -52,7 +52,9 @@ def start(context):
     def nav(package, name, *more, **options):
         return Node(package=package, executable=name, name=name, output="screen", parameters=[settings, *more], **options)
 
-    return base((x, y, yaw)) + [
+    managed = {"bond_timeout": 10.0, "node_names": [
+        "map_server", "map_server_amcl", "amcl", "controller_server", "planner_server", "smoother_server", "behavior_server", "bt_navigator"]}
+    return base((x, y, yaw), lifecycle_manager_navigation=managed) + [
         Node(package="nav2_map_server", executable="map_server", name="map_server", output="screen",
              parameters=[{"yaml_filename": str(floor)}]),
         Node(package="nav2_map_server", executable="map_server", name="map_server_amcl", output="screen",
@@ -66,9 +68,6 @@ def start(context):
         nav("nav2_smoother", "smoother_server"),
         nav("nav2_behaviors", "behavior_server", remappings=[("cmd_vel", "/cmd_vel_nav")]),
         nav("nav2_bt_navigator", "bt_navigator", {"default_nav_to_pose_bt_xml": str(SHARE / "behavior_trees" / "navigate_to_pose.xml")}),
-        Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_navigation", output="screen",
-             parameters=[{"autostart": True, "bond_timeout": 10.0, "node_names": [
-                 "map_server", "map_server_amcl", "amcl", "controller_server", "planner_server", "smoother_server", "behavior_server", "bt_navigator"]}]),
     ]
 
 

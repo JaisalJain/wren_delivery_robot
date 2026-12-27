@@ -37,7 +37,7 @@ install(TARGETS hotel_navigation_bt DESTINATION lib)
 ament_python_install_package(hotel_navigation)
 
 install(DIRECTORY behavior_trees config launch maps DESTINATION share/${PROJECT_NAME})
-install(PROGRAMS scripts/keepouts scripts/localisation_watch scripts/make_map scripts/people_ahead DESTINATION lib/${PROJECT_NAME})
+install(PROGRAMS scripts/keepouts scripts/localisation_watch scripts/make_map scripts/people_ahead scripts/startup_watch DESTINATION lib/${PROJECT_NAME})
 
 if(BUILD_TESTING)
   find_package(ament_cmake_gtest REQUIRED)
@@ -49,6 +49,7 @@ if(BUILD_TESTING)
   target_compile_definitions(until_arrived PRIVATE BT_PLUGIN="$<TARGET_FILE:hotel_navigation_bt>")
   ament_target_dependencies(until_arrived behaviortree_cpp geometry_msgs nav_msgs rclcpp std_msgs tf2_ros)
   ament_add_pytest_test(turning test/test_turning.py TIMEOUT 600)
+  ament_add_pytest_test(startup test/test_startup.py TIMEOUT 300)
   ament_add_pytest_test(relocalise test/test_relocalise.py TIMEOUT 300)
 endif()
 

@@ -1,0 +1,197 @@
+#!/usr/bin/env python3
+"""Sees to it that every managed node becomes active. Started by hotel_navigation/startup.py, for each launch file with lifecycle managers.
+
+    startup_watch ready GROUPS      ends when every node has answered, so that their managers can start
+    startup_watch watch GROUPS      ends when every node has been active
+    GROUPS                          {"name of the manager": ["node", "in the order of their start"], ...}
+
+The watch only looks on, as long as anything moves. When nothing has changed for 15 s, although every node that is not active yet answers and
+the simulation's clock runs, their manager is waiting for an answer that was lost. Then the watch says so and does the rest of its work:
+configure them all, then activate them all, in order. Whether a request was heard is read from the node's state, so a lost answer does
+no harm here. A node that is busy does not answer, and a node that has been active once is left alone, whatever becomes of it.
+"""
+import json
+import math
+import signal
+import sys
+import time
+
+import rclpy
+from lifecycle_msgs.msg import State, Transition
+from lifecycle_msgs.srv import ChangeState, GetState
+from rclpy.executors import ExternalShutdownException, SingleThreadedExecutor
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from rclpy.utilities import remove_ros_args
+from rosgraph_msgs.msg import Clock
+
+# All in seconds on the wall
+PATIENCE = 15.0             # without any change. A manager at work needs at most 5: so long it waits for a node's bond
+LOST = 3.0                  # an answer that has not come by then will not come
+SETTLED = 1.0               # after the last node's first answer
+READY_AT_LAST = 30.0        # the managers start by then in any case; they can wait for a node themselves
+SILENT = 60.0               # a node that says nothing for so long is worth a word
+TRIES = 5                   # requests to one node that lead nowhere
+NEXT = {State.PRIMARY_STATE_UNCONFIGURED: (Transition.TRANSITION_CONFIGURE, "configure"),
+        State.PRIMARY_STATE_INACTIVE: (Transition.TRANSITION_ACTIVATE, "activate")}
+
+
+class Managed:
+    """One node, seen from outside."""
+
+    def __init__(self, ros, name):
+        self.name, self.ros = name, ros
+        self.states = ros.create_client(GetState, f"/{name}/get_state")
+        self.changes = ros.create_client(ChangeState, f"/{name}/change_state")
+        self.state, self.word = None, "silent"
+        self.changed = self.heard = time.monotonic()                    # when its state changed, and when it last answered
+        self.known, self.question, self.asked = 0.0, None, 0.0          # known: when the last question was put that it has answered
+        self.active, self.answered, self.missed = False, False, False
+
+    def look(self, now, every):
+        if self.question and self.question.done():
+            state, self.question = self.question.result().current_state, None
+            self.known, self.heard, self.answered, self.missed = self.asked, now, True, False
+            if state.id != self.state:
+                self.state, self.word, self.changed = state.id, state.label, now
+            self.active = self.active or state.id == State.PRIMARY_STATE_ACTIVE
+        elif self.question and now - self.asked > LOST:
+            self.states.remove_pending_request(self.question)
+            self.question = None
+        if not self.question and now - self.asked >= every and self.states.service_is_ready():
+            self.question, self.asked = self.states.call_async(GetState.Request()), now
+
+
+class Group:
+    """The nodes of one manager, and the watch's own request to one of them."""
+
+    def __init__(self, ros, manager, names):
+        self.log, self.manager = ros.get_logger(), manager
+        self.nodes = [Managed(ros, n) for n in names]
+        self.still_since, self.stepped_in, self.given_up = time.monotonic(), False, False
+        self.asked = self.request = None                                # which node, the answer, when, and for what
+        self.at, self.of, self.tries = 0.0, None, 0
+
+    @property
+    def left(self):
+        return [n for n in self.nodes if not n.active]
+
+    def step(self, now, clock_runs):
+        for n in self.left:
+            if now - n.heard > SILENT and not n.missed:
+                n.missed = True
+                self.log.warning(f"{n.name} has not answered for {SILENT:.0f} s: it is busy, or it does not run")
+        if self.given_up or not self.left:
+            return
+        if not clock_runs:
+            self.still_since = now
+        elif self.stepped_in:
+            self.bring_up(now)
+        elif any(now - n.heard > LOST or n.changed > self.still_since for n in self.left) or any(n.changed > self.still_since for n in self.nodes):
+            self.still_since = now
+        elif now - self.still_since > PATIENCE:
+            self.stepped_in = True
+            left = ", ".join(f"{n.name} ({n.word})" for n in self.left)
+            self.log.warning(f"nothing has moved for {PATIENCE:.0f} s, and {self.manager} has not made these active: {left}. Doing it here")
+
+    def bring_up(self, now):
+        if self.asked:
+            if self.asked.known <= self.at:
+                return                                                  # busy with it, or its answer was lost and it is asked again
+            if self.asked.state == self.of:
+                refused = self.request.done() and not self.request.result().success
+                if not refused and now - self.at < LOST:
+                    return
+                self.tries += 1
+                what = NEXT[self.of][1]
+                if self.tries >= TRIES:
+                    self.given_up = True
+                    self.log.error(f"{self.asked.name} does not {what} after {TRIES} tries. Its own messages say why. The robot cannot be used like this")
+                    return
+                self.log.warning(f"{self.asked.name} {'refused' if refused else 'did not hear the request'} to {what}: once more")
+            else:
+                self.log.info(f"{self.asked.name} is {self.asked.word}")
+                self.tries = 0
+            if not self.request.done():
+                self.asked.changes.remove_pending_request(self.request)
+            self.asked = None
+        for state, (transition, _) in NEXT.items():                     # configure all of them first, then activate them
+            node = next((n for n in self.left if n.state == state), None)
+            if node:
+                if node.changes.service_is_ready():
+                    self.asked, self.at, self.of = node, now, state
+                    self.request = node.changes.call_async(ChangeState.Request(transition=Transition(id=transition)))
+                return
+        self.given_up = True
+        self.log.error(f"cannot help {', '.join(f'{n.name} ({n.word})' for n in self.left)}. The robot cannot be used like this")
+
+
+class Watch(Node):
+    def __init__(self, groups):
+        super().__init__("startup_watch")
+        self.groups = [Group(self, manager, names) for manager, names in groups.items()]
+        self.nodes = [n for g in self.groups for n in g.nodes]
+        self.began, self.clock, self.clock_moved = time.monotonic(), None, -10.0
+        self.settled = self.began
+        self.turns = SingleThreadedExecutor()
+        self.turns.add_node(self)
+
+    def on_clock(self, m):
+        if m.clock != self.clock:
+            self.clock, self.clock_moved = m.clock, time.monotonic()
+
+    def listen(self, seconds):
+        end = time.monotonic() + seconds
+        while (left := end - time.monotonic()) > 0:
+            self.turns.spin_once(timeout_sec=left)
+
+    def ready(self):
+        """Until every node has answered, and a moment longer: whoever is there now has found everybody else by then."""
+        while True:
+            self.listen(0.1)
+            now = time.monotonic()
+            for n in self.nodes:
+                n.look(now, every=0.1 if not n.answered else 1.0)
+            missing = [n.name for n in self.nodes if not n.answered]
+            if missing:
+                self.settled = now
+            elif now - self.settled > SETTLED:
+                return
+            if now - self.began > READY_AT_LAST:
+                self.get_logger().warning(f"no answer yet from {', '.join(missing)}: starting the lifecycle managers all the same")
+                return
+
+    def watch(self):
+        """Until every node has been active, or nothing helps. Looks twice a second and sleeps in between: the clock ticks a thousand times a second."""
+        self.create_subscription(Clock, "/clock", self.on_clock, qos_profile_sensor_data)
+        while any(g.left and not g.given_up for g in self.groups):
+            now = time.monotonic()
+            for n in self.nodes:
+                if not n.active:
+                    n.look(now, every=0.0)
+            # Hear the answers at once. They wait in a short queue, and answers to other programs that ask the same node push them out of it.
+            self.listen(0.1)
+            now = time.monotonic()
+            for n in self.nodes:
+                n.look(now, every=math.inf)
+            for g in self.groups:
+                g.step(now, now - self.clock_moved < 1.0)
+            time.sleep(0.2 if any(g.stepped_in for g in self.groups) else 0.4)
+        helped = [g.manager for g in self.groups if g.stepped_in]
+        if any(g.left for g in self.groups):
+            return
+        self.get_logger().info(f"all {len(self.nodes)} managed nodes are active" + (f", without {', '.join(helped)}" if helped else ""))
+
+
+def main():
+    what, groups = remove_ros_args(sys.argv)[1:3]
+    rclpy.init()
+    try:
+        getattr(Watch(json.loads(groups)), {"ready": "ready", "watch": "watch"}[what])()
+    except (KeyboardInterrupt, ExternalShutdownException):
+        signal.signal(signal.SIGINT, signal.SIG_IGN)            # under ros2 launch, Ctrl+C comes twice
+    rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

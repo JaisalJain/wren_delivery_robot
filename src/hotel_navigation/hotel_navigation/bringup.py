@@ -8,6 +8,7 @@ from ament_index_python.packages import get_package_share_directory
 from hotel_layout import layout
 from launch_ros.actions import Node
 
+from .startup import managers
 from .turning import circle
 
 SHARE = Path(get_package_share_directory("hotel_navigation"))
@@ -63,8 +64,9 @@ def zones(robot, strangers=True):
                      "angular_limit": TURN_SPEED, **ways(SLOW + 0.25, disc)}}
 
 
-def base(start, strangers=True):
-    """Odometry, smoother and collision monitor. Nothing reaches the wheels except through these. strangers: as in zones()."""
+def base(start, strangers=True, **more):
+    """Odometry, smoother and collision monitor. Nothing reaches the wheels except through these. strangers: as in zones(). more: further
+    lifecycle managers and their settings, as in managers()."""
     robot = layout()["robot"]
     x, y, yaw = start
     return [
@@ -78,6 +80,5 @@ def base(start, strangers=True):
              parameters=[{"max_forward": robot["max_speed"], "max_reverse": REVERSE_SPEED, "max_turn": TURN_SPEED}]),
         Node(package="nav2_collision_monitor", executable="collision_monitor", name="collision_monitor", output="screen",
              parameters=[str(SETTINGS / "collision_monitor.yaml"), zones(robot, strangers)]),
-        Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_safety", output="screen",
-             parameters=[{"autostart": True, "node_names": ["collision_monitor"]}]),
+        *managers(lifecycle_manager_safety={"node_names": ["collision_monitor"]}, **more),
     ]

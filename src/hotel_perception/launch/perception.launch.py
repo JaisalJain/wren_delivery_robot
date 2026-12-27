@@ -4,6 +4,7 @@ from pathlib import Path
 
 from ament_index_python.packages import get_package_share_directory
 from hotel_layout import config, layout
+from hotel_navigation.startup import managers
 from launch import LaunchDescription
 from launch_ros.actions import Node, SetParameter
 
@@ -53,6 +54,5 @@ def generate_launch_description():
         Node(package="opennav_docking", executable="opennav_docking", name="docking_server", output="screen",
              parameters=[str(settings / "docking.yaml"), dock_parameters()],
              remappings=[("cmd_vel", "/cmd_vel_nav"), ("battery_state", "/battery")]),
-        Node(package="nav2_lifecycle_manager", executable="lifecycle_manager", name="lifecycle_manager_docking", output="screen",
-             parameters=[{"autostart": True, "node_names": ["docking_server"]}]),
+        *managers(lifecycle_manager_docking={"node_names": ["docking_server"]}),
     ])
