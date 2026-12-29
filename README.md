@@ -66,8 +66,8 @@ The last two pictures are from the film. In Gazebo, while it runs, the hotel loo
 Get the project and build it. This also builds the web pages and writes the two Gazebo worlds. It takes a minute or a few.
 
 ```bash
-git clone <address of this repository> hotel_delivery
-cd hotel_delivery
+git clone https://github.com/JaisalJain/wren_delivery_robot.git
+cd wren_delivery_robot
 tools/build
 ```
 
