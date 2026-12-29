@@ -325,4 +325,4 @@ Positions are the simulator's true ones, not the robot's own estimate.
 
 - Downloaded textures, pictures and tags: [assets/CREDITS.md](assets/CREDITS.md). Each piece of furniture has its own list, `assets/props/NAME/CREDITS.md`.
 - Fonts and software of the web pages: [web/CREDITS.md](web/CREDITS.md).
-- The licence of this project itself has not been chosen yet. Until then, please ask before you use its code or models.
+- This project itself, code and models, is under the [Apache License 2.0](LICENSE). Downloaded textures, pictures, fonts and tags keep their own licences, given in the lists above.
