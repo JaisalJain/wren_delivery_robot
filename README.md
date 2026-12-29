@@ -240,25 +240,6 @@ tools/simrun --time 900 pages -- .venv/bin/python -m pytest "tests/test_pages.py
 `tools/simrun` runs one command with its own ROS domain, web port and order log, stops it after a time limit, and cleans up.
 [tests/README.md](tests/README.md) explains all tests and their limits.
 
-### The film and the Blender file
-
-The hotel is in `blender/world/the_solenne.blend`. The film needs the recording of a delivery, which a test makes:
-
-```bash
-tools/simrun --time 900 order -- .venv/bin/python -m pytest tests/test_orders.py::test_a_delivery_from_order_to_dock --world plain
-```
-
-A small version of the film, with one picture in 24, takes a few minutes:
-
-```bash
-blender/film/render.sh --step 24 --size 640x360 --samples 16 \
-  --recording generated/test_results/orders.a_delivery_from_order_to_dock.run.json.gz
-python3 blender/film/assemble.py --step 24 --no-title --out generated/film/small.mp4
-```
-
-Without `--step`, `--size` and `--samples` the first command makes every picture of the full film, which takes several hours.
-Empty `generated/film/frames` before that, because pictures that exist are not made again.
-
 ## How it stays safe
 
 Wren drives at 0.6 m/s at most. Every command to its wheels passes one last check, whichever part sent it. That check slows Wren down when
