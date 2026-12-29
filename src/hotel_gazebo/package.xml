@@ -4,7 +4,7 @@
   <name>hotel_gazebo</name>
   <version>0.1.0</version>
   <description>Worlds, bridge, obstacles, simulated battery and the robot's display.</description>
-  <maintainer email="hotel-delivery@example.com">jaisaljain</maintainer>
+  <maintainer email="105512018+JaisalJain@users.noreply.github.com">jaisaljain</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>

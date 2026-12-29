@@ -4,7 +4,7 @@
   <name>hotel_perception</name>
   <version>0.1.0</version>
   <description>Tag detection, room check and docking.</description>
-  <maintainer email="hotel-delivery@example.com">jaisaljain</maintainer>
+  <maintainer email="105512018+JaisalJain@users.noreply.github.com">jaisaljain</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>

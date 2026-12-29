@@ -4,7 +4,7 @@
   <name>hotel_delivery</name>
   <version>0.1.0</version>
   <description>Orders, the delivery state machine and the web gateway.</description>
-  <maintainer email="hotel-delivery@example.com">jaisaljain</maintainer>
+  <maintainer email="105512018+JaisalJain@users.noreply.github.com">jaisaljain</maintainer>
   <license>Apache-2.0</license>
 
   <buildtool_depend>ament_cmake</buildtool_depend>
