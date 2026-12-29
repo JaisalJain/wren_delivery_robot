@@ -15,7 +15,6 @@ It runs on ROS 2 Jazzy, Gazebo Harmonic, Nav2 with its docking server, SLAM Tool
 [Start](#start) ·
 [A first delivery](#a-first-delivery) ·
 [On a real iPad](#on-a-real-ipad) ·
-[Every part alone](#every-part-alone) ·
 [More to try](#more-to-try) ·
 [Safety](#how-it-stays-safe) ·
 [When something does not start](#when-something-does-not-start) ·
@@ -126,50 +125,14 @@ Each address contains a key that belongs to its room. The keys and the staff pas
 
 ## On a real iPad
 
-1. The iPad and the computer must be on the same Wi-Fi.
-2. Open the address that `room_links` prints for the room in Safari, with its key. Use that address and not `localhost`, which on the iPad means the iPad itself.
+1. Connect the iPad to the same Wi-Fi as the computer.
+2. In Safari, open the address that `room_links` prints for the room, not `localhost`.
 3. Tap **Share**, then **Add to Home Screen**. Opened from there, the page fills the screen.
-4. A bell rings when Wren arrives. Browsers make no sound before the first touch, so after a reload the page may show
-   **Ring a bell when Wren arrives**. Tap it once.
 
-If the page does not open, a firewall on the computer may block port 8080, or the Wi-Fi may keep its devices apart, as guest networks often do.
+If the page does not open, a firewall may block port 8080.
 
-**Use this only in a network you trust.** The pages use plain HTTP, because a certificate needs a public name and a computer in a private
-network has none. So anybody in the same network could read along, including the room keys and the passcode. Never open the port to the internet.
-
-## Every part alone
-
-Each block needs its own terminal, with `source install/setup.bash` first. Start them in this order. The world must be the same in the first two.
-
-**1. Gazebo with the robot.** The hotel, Wren on its dock, its sensors and its battery. Nothing drives yet.
-
-```bash
-ros2 launch hotel_gazebo gazebo.launch.py world:=hotel gui:=true
-```
-
-**2. Navigation.** Finds the robot on the saved map, plans its ways, drives, and stops for people. Needs 1.
-
-```bash
-ros2 launch hotel_navigation navigation.launch.py world:=hotel
-```
-
-**3. Tags and docking.** Reads the tags, checks the room, leaves the dock and docks. Needs 1 and 2.
-
-```bash
-ros2 launch hotel_perception perception.launch.py
-```
-
-**4. Delivery service with the web pages.** Takes the orders and sends the robot. The pages open without the other parts, but Wren needs 1, 2 and 3.
-
-```bash
-ros2 launch hotel_delivery delivery.launch.py
-```
-
-**5. RViz.** Shows what the others are doing. It can come and go at any time.
-
-```bash
-ros2 launch hotel_bringup rviz.launch.py
-```
+**Use this only in a network you trust.** The pages use plain HTTP, so anybody in the same network could read along, including the room keys
+and the passcode. Never open the port to the internet.
 
 ## More to try
 
@@ -197,48 +160,9 @@ The same floor plan with grey walls and simple boxes. It starts fast and suits w
 ros2 launch hotel_bringup sim.launch.py world:=plain gui:=false
 ```
 
-### Two tags exchanged
+### Each part alone, and the tests
 
-Puts room 105's tag beside room 103, and the other way round. Order for room 103: Wren sees the wrong tag, tries three times, and brings the things back. The guest reads that a member of staff will bring them.
-
-```bash
-python3 tools/plain_world.py generated/swapped.sdf --swap 103 105
-ros2 launch hotel_bringup sim.launch.py world:=plain world_file:=$PWD/generated/swapped.sdf gui:=false
-```
-
-### Another floor plan, a new map
-
-Every dimension of the hotel is in `config/hotel_layout.yaml`. After a change, check the plan, build again, and let the robot make a new map of the plain hotel.
-It drives through the hotel by itself for about five minutes, measures the new map against the plan, and keeps it only if it is within 5 cm.
-
-```bash
-python3 tools/layout.py check
-tools/build
-tools/simrun --time 1500 map -- ros2 run hotel_navigation make_map plain
-tools/build hotel_navigation
-```
-
-The finished hotel is mapped in the same way with `hotel` in place of `plain`, but its walls and furniture have to be made again in Blender first:
-[assets/world/README.md](assets/world/README.md) says how.
-
-### Tests
-
-```bash
-# once: what the tests need
-python3 -m venv --system-site-packages .venv && .venv/bin/pip install -r tests/requirements.txt
-
-# the measuring itself, without a simulation
-.venv/bin/python -m pytest tests/test_measurements.py
-
-# one trip to each door of the plain hotel
-tools/simrun --time 1500 trips -- .venv/bin/python -m pytest tests/test_trips.py --world plain --trips 8
-
-# a whole order through both pages in Chrome, with the pretend robot
-tools/simrun --time 900 pages -- .venv/bin/python -m pytest "tests/test_pages.py::test_a_whole_order[105]" --robot fake
-```
-
-`tools/simrun` runs one command with its own ROS domain, web port and order log, stops it after a time limit, and cleans up.
-[tests/README.md](tests/README.md) explains all tests and their limits.
+[src/README.md](src/README.md) starts Gazebo, navigation, docking, the delivery service and RViz one by one. [tests/README.md](tests/README.md) explains the tests.
 
 ## How it stays safe
 
