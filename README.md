@@ -83,7 +83,8 @@ Leave out `rviz:=true` if you do not need RViz. Add `gui:=false` to run without 
 
 Every other terminal needs the same `source install/setup.bash`, in the project's folder, before the commands on this page.
 
-Gazebo's window opens in the lobby and follows Wren by itself. To look around freely, press Esc with the mouse over the picture.
+Gazebo's window opens in the lobby, and the view is yours to move: drag with the left button to slide, with the middle button to turn, and scroll to zoom.
+To let it follow Wren, right-click the robot and choose *Follow*; Esc stops that.
 
 RViz shows what the robot knows: the map, its planned way, what stands around it, and the picture from its camera.
 
