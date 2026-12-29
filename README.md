@@ -1,8 +1,8 @@
 # Wren, a hotel delivery robot in simulation
 
-[![Wren, an ivory and walnut delivery robot, leaves its dock in the lobby](media/leaving_the_dock.jpg)](media/film.mp4)
+![Wren leaves its dock, drives down the corridor, reads the tag at a door, hands over two bottles and docks again](media/delivery.gif)
 
-*Click the picture for the film (28 seconds, `media/film.mp4`). It shows a delivery that was recorded in the simulation and then rendered in Blender.*
+*A delivery that was recorded in the simulation and then rendered in Blender. The full film is in `media/film.mp4`.*
 
 Wren is a delivery robot in The Solenne, a small luxury hotel with eight rooms that exists only in simulation.
 A guest orders water or towels on the iPad in their room, staff load the robot at its dock, and it drives to the door, reads the tag beside
@@ -99,10 +99,25 @@ RViz shows what the robot knows: the map, its planned way, what stands around it
    ros2 run hotel_delivery room_links
    ```
 2. Open the address of room 105 in a browser. Tap **Still water** and then **Send order**.
+
+   ![The guest's page: one still water chosen, and the button Send order](media/step_order.png)
 3. Open the staff address in a second window and enter the passcode. When the page says **Load for room 105**, tap **Loaded, send Wren**.
    In the simulation the bottle appears on Wren's shelf by itself.
+
+   | The staff page asks for the passcode | Then it says what to load, and for which room |
+   | --- | --- |
+   | ![Six empty boxes for the passcode, and a number pad](media/step_passcode.png) | ![Load for room 105: one still water, and the button Loaded, send Wren](media/step_load.png) |
+
 4. Watch Wren in Gazebo, or on the plan of the guest's page. The way to room 105 takes about a minute.
+
+   ![The guest's page: Wren is on its way, with its route on the floor plan](media/step_on_the_way.png)
 5. When the guest's page says **Wren is at your door**, tap **Got it**. The shelf is empty again, and Wren drives home.
+
+   | Wren has arrived and waits for two minutes | After **Got it**, Wren drives home |
+   | --- | --- |
+   | ![Green page: Wren is at your door, 2:00 left, and the button Got it](media/step_arrived.png) | ![With our compliments: Wren is on its way back](media/step_collected.png) |
+
+A larger order looks like this on the staff page:
 
 ![The staff page: two bottles of water and slippers to load for room 105](media/staff_page.png)
 
