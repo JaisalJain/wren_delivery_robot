@@ -235,11 +235,17 @@ Positions are the simulator's true ones, not the robot's own estimate.
 | Closest to a person while moving | 0.33 m | 0.30 m |
 | Contacts with anything in all of these | 0 | 0 |
 | Map compared with the floor plan, worst place | 4.1 cm | 5 cm |
+| Real-time factor with everything running, Gazebo's window and RViz open, average from the order to the hand-over | 0.996 | 0.9 |
+| Twenty deliveries in a row without help | **not run yet** | 20 of 20 |
 
 | In the plain hotel | Measured | Limit |
 | --- | --- | --- |
 | Arrivals announced at a wrong door, with two tags exchanged | 0 | 0 |
 | Orders lost when the service is stopped in the middle of a delivery | 0 of 7 | 0 |
+| Deliveries in a row without help, with things in the way: the longest run so far | 3 of 3, 0 contacts | 20 of 20 |
+
+The real-time factor comes from one delivery on 28 December 2026, on a laptop with a graphics card. Two earlier runs gave 0.975 and 0.991.
+It was measured shortly before the last two navigation fixes, and the three deliveries in a row two days before them. Neither has been repeated since.
 
 ## Credits and licences
 
