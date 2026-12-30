@@ -236,16 +236,19 @@ Positions are the simulator's true ones, not the robot's own estimate.
 | Contacts with anything in all of these | 0 | 0 |
 | Map compared with the floor plan, worst place | 4.1 cm | 5 cm |
 | Real-time factor with everything running, Gazebo's window and RViz open, average from the order to the hand-over | 0.996 | 0.9 |
+| Eight deliveries in a row, one to each room, with things in the way | **7 of 8** delivered, 0 contacts | all |
 | Twenty deliveries in a row without help | **not run yet** | 20 of 20 |
 
 | In the plain hotel | Measured | Limit |
 | --- | --- | --- |
 | Arrivals announced at a wrong door, with two tags exchanged | 0 | 0 |
 | Orders lost when the service is stopped in the middle of a delivery | 0 of 7 | 0 |
-| Deliveries in a row without help, with things in the way: the longest run so far | 3 of 3, 0 contacts | 20 of 20 |
 
-The real-time factor comes from one delivery on 28 December 2026, on a laptop with a graphics card. Two earlier runs gave 0.975 and 0.991.
-It was measured shortly before the last two navigation fixes, and the three deliveries in a row two days before them. Neither has been repeated since.
+In the eight deliveries, on 30 December 2026, Wren did not get to room 105. It found no way past a box beside a cabinet, although the gap was 0.94 m wide,
+and brought the order back to its dock. The likely reason is the distance it keeps from anything that could be a person. This is not fixed yet.
+
+The real-time factor comes from one delivery on 28 December 2026, on a laptop with a graphics card, shortly before the last two navigation fixes.
+Two earlier runs gave 0.975 and 0.991.
 
 ## Credits and licences
 
