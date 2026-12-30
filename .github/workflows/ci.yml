@@ -1,0 +1,81 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  web:
+    name: Web pages and floor plan
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+        working-directory: web
+      - run: npm run build
+        working-directory: web
+      - name: Test the pages in Chrome
+        run: npm test
+        working-directory: web
+      - name: Check the floor plan
+        run: |
+          python3 -c 'import yaml' || { sudo apt-get update && sudo apt-get install -y python3-yaml; }
+          python3 tools/layout.py check
+
+  ros:
+    name: ROS 2 packages
+    runs-on: ubuntu-24.04
+    container: ros:jazzy-ros-base          # Ubuntu 24.04
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 1
+          persist-credentials: false
+      - name: Keep downloaded packages for the cache
+        run: |
+          rm -f /etc/apt/apt.conf.d/docker-clean
+          echo "WEEK=$(date +%G-%V)" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        with:
+          path: /var/cache/apt/archives/*.deb
+          key: apt-jazzy-${{ env.WEEK }}-${{ hashFiles('src/*/package.xml') }}
+          restore-keys: apt-jazzy-
+      - name: Install dependencies
+        run: |
+          apt-get update
+          rosdep update
+          rosdep install --from-paths src --ignore-src --rosdistro jazzy -y
+          apt-get autoclean
+      - name: Build
+        run: |
+          source /opt/ros/jazzy/setup.bash
+          colcon build --base-paths src --symlink-install
+      - name: Test the packages
+        run: |
+          source install/setup.bash
+          colcon test --base-paths src --return-code-on-test-failure --event-handlers console_direct+
+      - name: Test the measurements
+        run: |
+          source install/setup.bash
+          python3 -m pytest tests/test_measurements.py
