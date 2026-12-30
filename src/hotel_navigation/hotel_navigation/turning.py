@@ -19,6 +19,18 @@ CURVES = 0.0, 0.7, -0.7, 1.0, -1.0, 1.4, -1.4          # 1/m
 MORE, LEAST = 0.15, 0.03    # m of spare room to look for, and to be content with
 
 
+def planned(robot):
+    """How far the planner keeps the robot's middle from everything. Less than the turning circle: past a cabinet it drives straight, and
+    with the whole circle on that side a gap with room to spare counted as closed. In the open the costs keep it much further away."""
+    return robot["width"] / 2 + 0.09
+
+
+def around(robot):
+    """How far the floor is closed around whatever could be a person, so that the planner keeps the body their distance away. The robot is not
+    quite on its path nor quite straight in it: that takes up to 4 cm."""
+    return DISTANCE + robot["width"] / 2 + 0.04 + NOISE - planned(robot)
+
+
 def circle(robot):
     """How far from the robot's middle everything must be that is not on the map, or it does not turn."""
     return robot["turning_radius"] + DISTANCE + NOISE

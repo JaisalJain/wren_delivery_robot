@@ -32,8 +32,8 @@ from hotel_layout import config, layout
 from hotel_navigation.bringup import SIDE, STOP
 from hotel_navigation.clouds import cloud
 from hotel_navigation.matching import Matcher
-from hotel_navigation.turning import DISTANCE, circle, seen_from, way_to_room, with_next_steps
-from hotel_navigation.walkers import COUPLE, Aside, BeforeGoal, Waiting, Walkers, closed_floor, clusters, time_left
+from hotel_navigation.turning import DISTANCE, around, circle, planned, seen_from, way_to_room, with_next_steps
+from hotel_navigation.walkers import COUPLE, Aside, BeforeGoal, Waiting, Walkers, close_around, closed_floor, clusters, time_left
 from nav2_msgs.msg import CostmapFilterInfo
 from nav_msgs.msg import OccupancyGrid, Path
 from rclpy.executors import ExternalShutdownException
@@ -44,7 +44,7 @@ from rclpy.time import Time
 from sensor_msgs.msg import LaserScan, PointCloud2
 from tf2_ros import Buffer, TransformException, TransformListener
 
-CELL = 0.05
+CELL = 0.02                 # m, as fine as the map. With 5 cm a ring came out up to 4 cm too wide, and closed gaps that are wide enough
 SOON = 7.0                  # s before the two meet: early enough to step aside, late enough not to wait for long
 DOOR_DEPTH = 0.9            # m of floor before a door that people need to come out
 BODY = 0.25                 # m, a person's radius seen from above
@@ -57,6 +57,7 @@ REACH = 9.0
 LOW, HIGH = 0.05, 0.62      # m: the heights that the depth camera is there for
 GHOST = 0.40                # m around a person that belongs to them
 PAUSE = 1.3                 # m around them that is closed for a moment, which is the whole width of a corridor
+LANE_SPARE = 0.025          # m: without it a robot that waits right beside the lane sets off before they have passed
 AT_GOAL = 0.3               # m: here the robot is to stay, and does not look for room elsewhere
 
 
@@ -64,10 +65,10 @@ class PeopleAhead(Node):
     def __init__(self):
         super().__init__("people_ahead")
         robot = layout()["robot"]
-        # The planner keeps the robot's middle one turning circle away from whatever is forbidden
+        # The planner itself keeps the robot's middle `planned` away from whatever is forbidden
         self.side = BODY + DISTANCE + robot["width"] / 2 + ROOM
-        self.half = self.side - robot["turning_radius"]
-        self.around = DISTANCE + robot["width"] / 2 - robot["turning_radius"] + 0.01
+        self.half = self.side - planned(robot) + LANE_SPARE
+        self.around = around(robot)
         self.tf = Buffer(node=self)
         self.listener = TransformListener(self.tf, self)
         self.gliding = False
@@ -299,10 +300,8 @@ class PeopleAhead(Node):
                 dx, dy = x1 - x0, y1 - y0
                 along = np.clip(((cx - x0) * dx + (cy - y0) * dy) / (dx * dx + dy * dy), 0, 1)
                 near |= np.hypot(cx - x0 - along * dx, cy - y0 - along * dy) < self.half
-            for x, y in stopped:
-                near |= np.hypot(cx - x, cy - y) < PAUSE
-            for x, y in np.unique(np.round(np.asarray(things).reshape(-1, 2) / CELL), axis=0) * CELL:
-                near |= np.hypot(cx - x, cy - y) < self.around
+            close_around(grid, self.corner, CELL, stopped, PAUSE)
+            close_around(grid, self.corner, CELL, things, self.around)
         out = OccupancyGrid()
         out.header.frame_id, out.header.stamp = "map", self.get_clock().now().to_msg()
         out.info.resolution, out.info.height, out.info.width = CELL, *self.shape

@@ -328,6 +328,15 @@ class BeforeGoal:
         return chosen
 
 
+def close_around(grid, corner, cell, points, radius):
+    """Marks every cell of the grid whose middle is nearer than radius to one of the points. corner: x, y of the grid's first cell's corner."""
+    for x, y in np.asarray(points, float).reshape(-1, 2):
+        rows, cols = (slice(max(int((v - o - radius) / cell), 0), max(int((v - o + radius) / cell) + 2, 0)) for v, o in ((y, corner[1]), (x, corner[0])))
+        part = grid[rows, cols]
+        dy, dx = (np.arange(k.start, k.start + n) * cell + cell / 2 + o - v for k, n, v, o in ((rows, part.shape[0], y, corner[1]), (cols, part.shape[1], x, corner[0])))
+        part |= dx ** 2 + dy[:, None] ** 2 < radius ** 2
+
+
 def closed_floor(walker, robot, side, cruise=0.6):
     """What a walker makes impossible to drive over, as strips (x0, y0, x1, y1, True) and round places (x, y, False).
 

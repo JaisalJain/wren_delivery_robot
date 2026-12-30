@@ -5,14 +5,10 @@ import tempfile
 import yaml
 from hotel_layout import layout
 from hotel_navigation.bringup import SETTINGS, SHARE, base, start_pose
+from hotel_navigation.turning import planned
 from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, OpaqueFunction
 from launch_ros.actions import Node, SetParameter
-
-# The circle the body needs to turn on the spot is free everywhere on a planned path. Nothing beyond it: beside a walking
-# person every centimetre counts, and elsewhere the inflation layer keeps the path well away.
-CLEARANCE = 0.0
-
 
 def written(settings, name):
     """A temporary file. ROS reads no YAML aliases, so they are written out."""
@@ -39,7 +35,7 @@ def nav2_settings():
     robot = layout()["robot"]
     a, b = robot["length"] / 2, robot["width"] / 2
     settings["local_costmap"]["local_costmap"]["ros__parameters"]["footprint"] = json.dumps([[a, b], [a, -b], [-a, -b], [-a, b]])
-    settings["global_costmap"]["global_costmap"]["ros__parameters"]["robot_radius"] = round(robot["turning_radius"] + CLEARANCE, 3)
+    settings["global_costmap"]["global_costmap"]["ros__parameters"]["robot_radius"] = round(planned(robot), 3)
     return written(settings, "nav2")
 
 
