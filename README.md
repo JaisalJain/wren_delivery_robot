@@ -251,7 +251,7 @@ Positions are the simulator's true ones, not the robot's own estimate.
 On 30 December 2026 Wren made seven of eight deliveries in a row. It brought the eighth order, for room 104, back to its dock, because the gap between a tall
 box and a cabinet was too narrow to keep 0.30 m from a possible guest: 0.86 m, where Wren needs about 0.93 m. The run of twenty deliveries has not been done.
 
-The real-time factor comes from one delivery on 28 December 2026, on a laptop with a graphics card, shortly before the last two navigation fixes.
+The real-time factor comes from one delivery on 28 December 2026, on a laptop with a graphics card, before the latest three navigation fixes.
 Two earlier runs gave 0.975 and 0.991.
 
 ## Credits and licences
