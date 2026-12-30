@@ -13,7 +13,7 @@ TILE = 0.5          # metres covered by one UV unit of every repeating fabric
 
 Image.MAX_IMAGE_PIXELS = None
 
-# The palette in docs/DESIGN.md
+# The hotel's palette
 PALETTE = dict(ivory="#E9E1D3", travertine="#CFC2AC", walnut="#4A2F20", green="#1F3A30", ochre="#B98A3E", rust="#9A4B2F",
                brass="#A88452")
 

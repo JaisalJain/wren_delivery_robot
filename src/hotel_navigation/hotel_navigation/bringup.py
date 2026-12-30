@@ -14,7 +14,7 @@ from .turning import circle
 SHARE = Path(get_package_share_directory("hotel_navigation"))
 SETTINGS = SHARE / "config"
 
-# Distances of docs/SAFETY.md, in metres from the body in the direction of travel. The zones reach a little further,
+# Safety distances, in metres from the body in the direction of travel. The zones reach a little further,
 # because the newest LiDAR turn is up to 0.1 s old and braking takes a moment.
 SLOW, SLOW_SPEED = 1.2, 0.3
 STOP = 0.35

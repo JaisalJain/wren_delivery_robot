@@ -9,7 +9,7 @@ import math
 
 import numpy as np
 
-DISTANCE = 0.30             # m, body to body while the robot moves, from docs/SAFETY.md
+DISTANCE = 0.30             # m, body to body while the robot moves
 NOISE = 0.01                # of the LiDAR
 SOON = 0.5                  # s: a scan is up to 0.1 s old, and the turn takes a moment to end. Where will somebody be by then?
 SAME = 0.5                  # m around the middle of somebody who walks, the points on them
