@@ -248,8 +248,8 @@ Positions are the simulator's true ones, not the robot's own estimate.
 | Arrivals announced at a wrong door, with two tags exchanged | 0 | 0 |
 | Orders lost when the service is stopped in the middle of a delivery | 0 of 7 | 0 |
 
-In the eight deliveries, on 30 December 2026, Wren did not get to room 104 and brought the order back to its dock. A tall box beside a cabinet left a gap
-of 0.86 m. Wren keeps 0.30 m from anything that could be a person, and a box of that height could be, so beside a cabinet it needs about 0.93 m.
+On 30 December 2026 Wren made seven of eight deliveries in a row. It brought the eighth order, for room 104, back to its dock, because the gap between a tall
+box and a cabinet was too narrow to keep 0.30 m from a possible guest: 0.86 m, where Wren needs about 0.93 m. The run of twenty deliveries has not been done.
 
 The real-time factor comes from one delivery on 28 December 2026, on a laptop with a graphics card, shortly before the last two navigation fixes.
 Two earlier runs gave 0.975 and 0.991.
