@@ -1,5 +1,7 @@
 # Wren, a hotel delivery robot in simulation
 
+[![CI](https://github.com/JaisalJain/wren_delivery_robot/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/JaisalJain/wren_delivery_robot/actions/workflows/ci.yml)
+
 ![Wren leaves its dock, drives down the corridor, reads the tag at a door, hands over two bottles and docks again](media/delivery.gif)
 
 *A delivery that was recorded in the simulation and then rendered in Blender. The full film is in `media/film.mp4`.*
@@ -163,6 +165,8 @@ ros2 launch hotel_bringup sim.launch.py world:=plain gui:=false
 ### Each part alone, and the tests
 
 [src/README.md](src/README.md) starts Gazebo, navigation, docking, the delivery service and RViz one by one. [tests/README.md](tests/README.md) explains the tests.
+
+CI runs the web page tests, the floor plan check, the package tests and `tests/test_measurements.py`; the tests that drive the robot in Gazebo need a computer with a graphics card. [CONTRIBUTING.md](CONTRIBUTING.md) says what to run before a pull request.
 
 ## How it stays safe
 
